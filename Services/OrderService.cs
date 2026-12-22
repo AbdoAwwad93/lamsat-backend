@@ -23,6 +23,7 @@ public class OrderService
         if (product is null) return null;
 
         var settings = await _catalog.GetSettingsEntityAsync();
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         var customer = await GetOrCreateCustomerAsync(
             request.CustomerName, request.CustomerPhone, request.City, request.Address);
 
@@ -45,6 +46,7 @@ public class OrderService
 
         _db.Orders.Add(order);
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return new OrderCreatedDto(order.OrderNumber, order.TotalPrice, order.DepositAmount,
             order.DeliveryFee, order.RemainingAmount, order.Status);
@@ -78,7 +80,8 @@ public class OrderService
         string name, string phone, string? city, string? address)
     {
         var normalized = NormalizePhone(phone);
-        var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Phone == normalized);
+        var matches = await _db.Customers.Where(c => c.Phone == normalized).Take(2).ToListAsync();
+        var customer = matches.Count == 1 ? matches[0] : null;
         if (customer is null)
         {
             customer = new Customer { Name = name.Trim(), Phone = normalized, City = city, Address = address };
@@ -100,7 +103,13 @@ public class OrderService
     private async Task<string> NextOrderNumberAsync()
     {
         var year = DateTime.UtcNow.Year;
-        var count = await _db.Orders.CountAsync(o => o.CreatedAt.Year == year);
-        return $"LB-{year}-{count + 1:D4}";
+        var next = await _db.Database
+            .SqlQuery<int>($"""
+                INSERT INTO "OrderNumberCounters" ("Year", "LastNumber") VALUES ({year}, 1)
+                ON CONFLICT ("Year") DO UPDATE SET "LastNumber" = "OrderNumberCounters"."LastNumber" + 1
+                RETURNING "LastNumber"
+                """)
+            .SingleAsync();
+        return $"LB-{year}-{next:D4}";
     }
 }

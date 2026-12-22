@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<OrderNumberCounter> OrderNumberCounters => Set<OrderNumberCounter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +90,8 @@ public class AppDbContext : DbContext
             e.Property(s => s.DefaultDepositPercentage).HasPrecision(5, 2);
             e.Property(s => s.DefaultDeliveryFee).HasPrecision(10, 2);
         });
+
+        modelBuilder.Entity<OrderNumberCounter>(e => e.HasKey(c => c.Year));
 
         modelBuilder.Entity<AdminUser>(e =>
         {
