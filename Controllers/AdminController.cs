@@ -35,8 +35,24 @@ public class AdminController : ControllerBase
 
     [Authorize]
     [HttpPatch("orders/{id:guid}/status")]
-    public async Task<IActionResult> UpdateOrderStatus(Guid id, [FromBody] OrderStatus status) =>
-        await _admin.UpdateOrderStatusAsync(id, status) ? NoContent() : NotFound();
+    public async Task<IActionResult> UpdateOrderStatus(Guid id, UpdateOrderStatusRequest request)
+    {
+        var error = await _admin.UpdateOrderStatusAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPost("orders/{id:guid}/payments")]
+    public async Task<IActionResult> RecordPayment(Guid id, RecordPaymentRequest request)
+    {
+        var error = await _admin.RecordPaymentAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPost("payments/{id:guid}/confirm")]
+    public async Task<IActionResult> ConfirmPayment(Guid id) =>
+        await _admin.ConfirmPaymentAsync(id) ? NoContent() : NotFound();
 
     [Authorize]
     [HttpGet("custom-requests")]

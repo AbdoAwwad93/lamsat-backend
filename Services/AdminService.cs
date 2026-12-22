@@ -1,4 +1,5 @@
 using LamsatBeauty.Api.Data;
+using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,14 +30,80 @@ public class AdminService
             })
             .ToListAsync();
 
-    public async Task<bool> UpdateOrderStatusAsync(Guid id, OrderStatus status)
+    private static readonly Dictionary<OrderStatus, OrderStatus[]> AllowedTransitions = new()
     {
-        var order = await _db.Orders.FindAsync(id);
-        if (order is null) return false;
-        order.Status = status;
+        [OrderStatus.PendingConfirmation] = new[] { OrderStatus.AwaitingDeposit, OrderStatus.Cancelled },
+        [OrderStatus.AwaitingDeposit] = new[] { OrderStatus.InProduction, OrderStatus.Cancelled },
+        [OrderStatus.InProduction] = new[] { OrderStatus.ReadyForDelivery, OrderStatus.Cancelled },
+        [OrderStatus.ReadyForDelivery] = new[] { OrderStatus.Delivered, OrderStatus.Cancelled },
+        [OrderStatus.Delivered] = Array.Empty<OrderStatus>(),
+        [OrderStatus.Cancelled] = Array.Empty<OrderStatus>()
+    };
+
+    // Returns null on success, or an Arabic error message.
+    public async Task<string?> UpdateOrderStatusAsync(Guid id, UpdateOrderStatusRequest request)
+    {
+        var order = await _db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null) return "الطلب مش موجود.";
+        if (!AllowedTransitions[order.Status].Contains(request.Status))
+            return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
+
+        if (request.Status == OrderStatus.InProduction)
+        {
+            var confirmedDeposit = order.Payments
+                .Where(p => p.Kind == PaymentKind.Deposit && p.Status == PaymentStatus.Confirmed)
+                .Sum(p => p.Amount);
+            if (confirmedDeposit < order.DepositAmount)
+                return "لازم العربون يتأكد الأول قبل بدء التنفيذ.";
+            order.DepositConfirmedAt ??= DateTime.UtcNow;
+        }
+
+        if (request.Status == OrderStatus.Cancelled)
+        {
+            if (string.IsNullOrWhiteSpace(request.CancellationReason))
+                return "سبب الإلغاء مطلوب.";
+            order.CancellationReason = request.CancellationReason;
+            order.CancelledAt = DateTime.UtcNow;
+        }
+        if (request.Status == OrderStatus.Delivered) order.DeliveredAt = DateTime.UtcNow;
+
+        order.Status = request.Status;
         order.UpdatedAt = DateTime.UtcNow;
-        if (status == OrderStatus.Delivered) order.DeliveredAt = DateTime.UtcNow;
-        if (status == OrderStatus.Cancelled) order.CancelledAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<string?> RecordPaymentAsync(Guid orderId, RecordPaymentRequest request)
+    {
+        var order = await _db.Orders.FindAsync(orderId);
+        if (order is null) return "الطلب مش موجود.";
+        if (request.Kind == PaymentKind.Deposit && request.Method == PaymentMethod.CashOnDelivery)
+            return "العربون ما ينفعش يكون كاش عند الاستلام.";
+        if (request.Kind == PaymentKind.Refund)
+            return "الاسترداد لسه مش مدعوم في النسخة دي.";
+
+        _db.Payments.Add(new Payment
+        {
+            OrderId = orderId,
+            Kind = request.Kind,
+            Method = request.Method,
+            Amount = request.Amount,
+            Reference = request.Reference,
+            AdminNotes = request.AdminNotes,
+            Status = request.ConfirmNow ? PaymentStatus.Confirmed : PaymentStatus.Pending,
+            ConfirmedAt = request.ConfirmNow ? DateTime.UtcNow : null
+        });
+        order.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<bool> ConfirmPaymentAsync(Guid paymentId)
+    {
+        var payment = await _db.Payments.FindAsync(paymentId);
+        if (payment is null) return false;
+        payment.Status = PaymentStatus.Confirmed;
+        payment.ConfirmedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return true;
     }

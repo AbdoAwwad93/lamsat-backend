@@ -56,3 +56,19 @@ public class LoginRequest
 }
 
 public record LoginDto(string Token, string Username, string Role, DateTime ExpiresAt);
+
+public class UpdateOrderStatusRequest
+{
+    [Required] public OrderStatus Status { get; set; }
+    [MaxLength(500)] public string? CancellationReason { get; set; }
+}
+
+public class RecordPaymentRequest
+{
+    [Required] public PaymentKind Kind { get; set; }
+    [Required] public PaymentMethod Method { get; set; }
+    [Range(0.01, 1000000)] public decimal Amount { get; set; }
+    [MaxLength(200)] public string? Reference { get; set; }
+    [MaxLength(1000)] public string? AdminNotes { get; set; }
+    public bool ConfirmNow { get; set; } = true;
+}
