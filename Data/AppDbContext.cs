@@ -1,0 +1,99 @@
+using LamsatBeauty.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace LamsatBeauty.Api.Data;
+
+public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<CustomRequest> CustomRequests => Set<CustomRequest>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Category>(e =>
+        {
+            e.HasIndex(c => c.Slug).IsUnique();
+            e.Property(c => c.Name).HasMaxLength(150);
+            e.Property(c => c.Slug).HasMaxLength(150);
+        });
+
+        modelBuilder.Entity<Product>(e =>
+        {
+            e.HasIndex(p => p.Slug).IsUnique();
+            e.HasIndex(p => new { p.Status, p.CreatedAt });
+            e.Property(p => p.Name).HasMaxLength(200);
+            e.Property(p => p.Slug).HasMaxLength(200);
+            e.Property(p => p.Price).HasPrecision(10, 2);
+            e.Property(p => p.DepositAmount).HasPrecision(10, 2);
+            e.HasOne(p => p.Category).WithMany(c => c.Products)
+                .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductImage>(e =>
+        {
+            e.HasOne(i => i.Product).WithMany(p => p.Images)
+                .HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.HasIndex(c => c.Phone);
+            e.Property(c => c.Name).HasMaxLength(150);
+            e.Property(c => c.Phone).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<Order>(e =>
+        {
+            e.HasIndex(o => o.OrderNumber).IsUnique();
+            e.HasIndex(o => new { o.Status, o.CreatedAt });
+            e.Property(o => o.TotalPrice).HasPrecision(10, 2);
+            e.Property(o => o.DepositAmount).HasPrecision(10, 2);
+            e.Property(o => o.DeliveryFee).HasPrecision(10, 2);
+            e.Ignore(o => o.RemainingAmount);
+            e.HasOne(o => o.Customer).WithMany(c => c.Orders)
+                .HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(o => o.Product).WithMany()
+                .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(o => o.CustomRequest).WithOne(r => r.Order)
+                .HasForeignKey<Order>(o => o.CustomRequestId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CustomRequest>(e =>
+        {
+            e.HasIndex(r => new { r.Status, r.CreatedAt });
+            e.Property(r => r.QuotedPrice).HasPrecision(10, 2);
+            e.Property(r => r.QuotedDepositAmount).HasPrecision(10, 2);
+            e.HasOne(r => r.Customer).WithMany(c => c.CustomRequests)
+                .HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Payment>(e =>
+        {
+            e.HasIndex(p => new { p.OrderId, p.CreatedAt });
+            e.Property(p => p.Amount).HasPrecision(10, 2);
+            e.HasOne(p => p.Order).WithMany(o => o.Payments)
+                .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StoreSettings>(e =>
+        {
+            e.Property(s => s.DefaultDepositPercentage).HasPrecision(5, 2);
+            e.Property(s => s.DefaultDeliveryFee).HasPrecision(10, 2);
+        });
+
+        modelBuilder.Entity<AdminUser>(e =>
+        {
+            e.HasIndex(u => u.Username).IsUnique();
+            e.Property(u => u.Username).HasMaxLength(100);
+        });
+    }
+}

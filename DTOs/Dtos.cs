@@ -1,0 +1,58 @@
+using System.ComponentModel.DataAnnotations;
+using LamsatBeauty.Api.Models;
+
+namespace LamsatBeauty.Api.DTOs;
+
+public record CategoryDto(Guid Id, string Name, string Slug, int SortOrder);
+
+public record ProductImageDto(Guid Id, string Url, string? AltText, int SortOrder);
+
+public record ProductDto(
+    Guid Id, string Name, string Slug, string? Description,
+    decimal Price, decimal DepositAmount, decimal RemainingAmount,
+    string? Dimensions, string? Material, string? ProductionTime,
+    List<string> Colors, bool IsFeatured, CategoryDto Category,
+    List<ProductImageDto> Images);
+
+public record SettingsDto(
+    string WhatsappNumber, string WhatsappGroupUrl, string FacebookUrl,
+    string? DeliveryText, string? DepositPolicyText,
+    decimal DefaultDepositPercentage, decimal DefaultDeliveryFee);
+
+public class CreateOrderRequest
+{
+    [Required] public Guid ProductId { get; set; }
+    [Required, MaxLength(150)] public string CustomerName { get; set; } = string.Empty;
+    [Required, MaxLength(20)] public string CustomerPhone { get; set; } = string.Empty;
+    [MaxLength(100)] public string? City { get; set; }
+    [MaxLength(500)] public string? Address { get; set; }
+    [MaxLength(100)] public string? ChosenColor { get; set; }
+    [MaxLength(1000)] public string? Notes { get; set; }
+}
+
+public class CreateCustomRequestRequest
+{
+    [Required, MaxLength(150)] public string CustomerName { get; set; } = string.Empty;
+    [Required, MaxLength(20)] public string CustomerPhone { get; set; } = string.Empty;
+    [MaxLength(100)] public string? City { get; set; }
+    [Required, MaxLength(100)] public string PieceType { get; set; } = string.Empty;
+    [Required, MaxLength(2000)] public string Description { get; set; } = string.Empty;
+    public List<string> Colors { get; set; } = new();
+    [MaxLength(500)] public string? ColorNote { get; set; }
+    [MaxLength(200)] public string? Size { get; set; }
+    [MaxLength(200)] public string? Handle { get; set; }
+    public bool? Lining { get; set; }
+    public bool? Zipper { get; set; }
+    [MaxLength(1000)] public string? Notes { get; set; }
+}
+
+public record OrderCreatedDto(string OrderNumber, decimal TotalPrice, decimal DepositAmount,
+    decimal DeliveryFee, decimal RemainingAmount, OrderStatus Status);
+
+public class LoginRequest
+{
+    [Required] public string Username { get; set; } = string.Empty;
+    [Required] public string Password { get; set; } = string.Empty;
+}
+
+public record LoginDto(string Token, string Username, string Role, DateTime ExpiresAt);
