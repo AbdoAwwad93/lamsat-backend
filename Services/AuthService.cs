@@ -67,4 +67,19 @@ public class AuthService
 
     public string HashPassword(AdminUser user, string password) =>
         _hasher.HashPassword(user, password);
+
+    // Creates the first Owner from config (AdminSeed:Username / AdminSeed:Password,
+    // set via user secrets or environment, never committed). No-op once any admin exists.
+    public async Task SeedOwnerAsync()
+    {
+        var username = _config["AdminSeed:Username"];
+        var password = _config["AdminSeed:Password"];
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password)) return;
+        if (await _db.AdminUsers.AnyAsync()) return;
+
+        var owner = new AdminUser { Username = username.Trim(), Role = "Owner" };
+        owner.PasswordHash = HashPassword(owner, password);
+        _db.AdminUsers.Add(owner);
+        await _db.SaveChangesAsync();
+    }
 }

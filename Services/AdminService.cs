@@ -56,9 +56,23 @@ public class AdminService
             })
             .ToListAsync();
 
-    public async Task<List<Product>> GetProductsAsync() =>
-        await _db.Products.Include(p => p.Category).Include(p => p.Images)
-            .OrderBy(p => p.SortOrder).ThenByDescending(p => p.CreatedAt).ToListAsync();
+    // Projected, not entities: Product.Category.Products would cycle in JSON.
+    public async Task<object> GetProductsAsync() =>
+        await _db.Products
+            .OrderBy(p => p.SortOrder).ThenByDescending(p => p.CreatedAt)
+            .Select(p => new
+            {
+                p.Id, p.CategoryId,
+                CategoryName = p.Category!.Name,
+                p.Name, p.Slug, p.Description, p.Price, p.DepositAmount,
+                p.Dimensions, p.Material, p.ProductionTime, p.Colors,
+                p.Status, p.IsFeatured, p.SortOrder, p.CreatedAt, p.UpdatedAt,
+                Images = p.Images.OrderBy(i => i.SortOrder).Select(i => new
+                {
+                    i.Id, i.Url, i.PublicId, i.AltText, i.SortOrder
+                })
+            })
+            .ToListAsync();
 
     public async Task<StoreSettings> GetSettingsAsync() =>
         await _db.StoreSettings.FirstOrDefaultAsync() ?? new StoreSettings();

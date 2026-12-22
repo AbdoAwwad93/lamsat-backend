@@ -22,7 +22,8 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 2. Set a real Jwt:Key (32+ characters) in user secrets, never commit it.
 3. `dotnet ef migrations add InitialCreate`
 4. `dotnet ef database update`
-5. `dotnet run`, then open /swagger in Development.
+5. Set `AdminSeed:Username` and `AdminSeed:Password` in user secrets or environment (never commit them). On first run, if no admin exists, the Owner account is created from them; after that the seed is ignored.
+6. `dotnet run`, then open /swagger in Development.
 
 ## Endpoints so far
 
