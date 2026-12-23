@@ -1,6 +1,6 @@
 # Lamsat Beauty Backend
 
-ASP.NET Core 8 Web API, simple structure: Models, Services, Controllers. No Clean Architecture, no Repository pattern. Services use EF Core DbContext directly.
+ASP.NET Core 10 Web API, simple structure: Models, Services, Controllers. No Clean Architecture, no Repository pattern. Services use EF Core DbContext directly.
 
 ## Business model
 
@@ -23,7 +23,7 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 3. `dotnet ef migrations add InitialCreate`
 4. `dotnet ef database update`
 5. Set `AdminSeed:Username` and `AdminSeed:Password` in user secrets or environment (never commit them). On first run, if no admin exists, the Owner account is created from them; after that the seed is ignored.
-6. `dotnet run`, then open /swagger in Development.
+6. `dotnet run`, then open /openapi/v1.json in Development.
 
 ## Endpoints so far
 
