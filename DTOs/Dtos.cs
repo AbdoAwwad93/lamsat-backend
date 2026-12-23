@@ -114,3 +114,17 @@ public class UpdateSettingsRequest
     [Range(0, 100)] public decimal DefaultDepositPercentage { get; set; } = 50m;
     [Range(0, 100000)] public decimal DefaultDeliveryFee { get; set; }
 }
+
+public class QuoteCustomRequestRequest
+{
+    [Range(0.01, 1000000)] public decimal Price { get; set; }
+    [Range(0, 1000000)] public decimal? DepositAmount { get; set; }
+    [MaxLength(200)] public string? ProductionTime { get; set; }
+    [MaxLength(1000)] public string? AdminNotes { get; set; }
+}
+
+public class UpdateCustomRequestStatusRequest
+{
+    [Required] public CustomRequestStatus Status { get; set; }
+    [MaxLength(1000)] public string? AdminNotes { get; set; }
+}

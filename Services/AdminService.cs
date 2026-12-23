@@ -148,6 +148,95 @@ public class AdminService
             })
             .ToListAsync();
 
+    public async Task<string?> QuoteCustomRequestAsync(Guid id, QuoteCustomRequestRequest request)
+    {
+        var customRequest = await _db.CustomRequests.FindAsync(id);
+        if (customRequest is null) return "طلب التصميم مش موجود.";
+        if (customRequest.Status is CustomRequestStatus.Accepted or CustomRequestStatus.Rejected
+            or CustomRequestStatus.Withdrawn)
+            return "الطلب ده اتقفل خلاص.";
+        if (request.DepositAmount is not null && request.DepositAmount > request.Price)
+            return "العربون ما ينفعش يكون أكبر من السعر.";
+
+        var settings = await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync() ?? new StoreSettings();
+        customRequest.QuotedPrice = request.Price;
+        customRequest.QuotedDepositAmount = request.DepositAmount ??
+            Math.Round(request.Price * settings.DefaultDepositPercentage / 100m, 2, MidpointRounding.AwayFromZero);
+        customRequest.QuotedProductionTime = request.ProductionTime;
+        customRequest.QuotedAt = DateTime.UtcNow;
+        if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
+        customRequest.Status = CustomRequestStatus.Quoted;
+        customRequest.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<string?> UpdateCustomRequestStatusAsync(Guid id, UpdateCustomRequestStatusRequest request)
+    {
+        var customRequest = await _db.CustomRequests.FindAsync(id);
+        if (customRequest is null) return "طلب التصميم مش موجود.";
+        var allowed = customRequest.Status switch
+        {
+            CustomRequestStatus.New => new[] { CustomRequestStatus.Contacted, CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+            CustomRequestStatus.Contacted => new[] { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+            CustomRequestStatus.Quoted => new[] { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+            _ => Array.Empty<CustomRequestStatus>()
+        };
+        if (!allowed.Contains(request.Status))
+            return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
+        customRequest.Status = request.Status;
+        if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
+        customRequest.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    // Customer accepted the quote: create exactly one order from the quoted terms.
+    public async Task<(string? OrderNumber, string? Error)> ConvertCustomRequestAsync(Guid id)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var customRequest = await _db.CustomRequests.Include(r => r.Customer)
+            .FirstOrDefaultAsync(r => r.Id == id);
+        if (customRequest is null) return (null, "طلب التصميم مش موجود.");
+        if (customRequest.Status != CustomRequestStatus.Quoted || customRequest.QuotedPrice is null)
+            return (null, "لازم الطلب يكون متسعر الأول قبل التحويل لطلب.");
+        if (await _db.Orders.AnyAsync(o => o.CustomRequestId == id))
+            return (null, "الطلب ده اتحول لطلب قبل كده.");
+
+        var settings = await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync() ?? new StoreSettings();
+        var year = DateTime.UtcNow.Year;
+        var next = await _db.Database
+            .SqlQuery<int>($"""
+                INSERT INTO "OrderNumberCounters" ("Year", "LastNumber") VALUES ({year}, 1)
+                ON CONFLICT ("Year") DO UPDATE SET "LastNumber" = "OrderNumberCounters"."LastNumber" + 1
+                RETURNING "LastNumber"
+                """)
+            .SingleAsync();
+
+        var order = new Order
+        {
+            OrderNumber = $"LB-{year}-{next:D4}",
+            Type = OrderType.CustomDesign,
+            Status = OrderStatus.AwaitingDeposit,
+            CustomerId = customRequest.CustomerId,
+            CustomRequestId = customRequest.Id,
+            ItemDescription = $"{customRequest.PieceType}: {customRequest.Description}",
+            ChosenColor = customRequest.Colors.FirstOrDefault(),
+            CustomerNotes = customRequest.Notes,
+            TotalPrice = customRequest.QuotedPrice.Value,
+            DepositAmount = customRequest.QuotedDepositAmount ?? 0,
+            DeliveryFee = settings.DefaultDeliveryFee,
+            DeliveryCity = customRequest.Customer?.City,
+            DeliveryAddress = customRequest.Customer?.Address
+        };
+        _db.Orders.Add(order);
+        customRequest.Status = CustomRequestStatus.Accepted;
+        customRequest.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return (order.OrderNumber, null);
+    }
+
     public async Task<(Guid? Id, string? Error)> CreateCategoryAsync(SaveCategoryRequest request)
     {
         if (await _db.Categories.AnyAsync(c => c.Slug == request.Slug))

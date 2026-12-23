@@ -82,6 +82,30 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> Products() => Ok(await _admin.GetProductsAsync());
 
     [Authorize]
+    [HttpPost("custom-requests/{id:guid}/quote")]
+    public async Task<IActionResult> QuoteCustomRequest(Guid id, QuoteCustomRequestRequest request)
+    {
+        var error = await _admin.QuoteCustomRequestAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPatch("custom-requests/{id:guid}/status")]
+    public async Task<IActionResult> UpdateCustomRequestStatus(Guid id, UpdateCustomRequestStatusRequest request)
+    {
+        var error = await _admin.UpdateCustomRequestStatusAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPost("custom-requests/{id:guid}/convert")]
+    public async Task<IActionResult> ConvertCustomRequest(Guid id)
+    {
+        var (orderNumber, error) = await _admin.ConvertCustomRequestAsync(id);
+        return error is null ? Ok(new { orderNumber }) : BadRequest(new { message = error });
+    }
+
+    [Authorize]
     [HttpPost("categories")]
     public async Task<IActionResult> CreateCategory(SaveCategoryRequest request)
     {
