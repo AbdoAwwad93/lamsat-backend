@@ -19,15 +19,15 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 ## Run locally
 
 1. Create a PostgreSQL database.
-2. Copy .env.example to .env and put real values (database, Jwt__Key 32+ characters, AdminSeed). .env is gitignored, never commit it.
-3. `dotnet ef migrations add InitialCreate`
-4. `dotnet ef database update`
-5. Set `AdminSeed:Username` and `AdminSeed:Password` in user secrets or environment (never commit them). On first run, if no admin exists, the Owner account is created from them; after that the seed is ignored.
-6. `dotnet run`, then open /openapi/v1.json in Development.
+2. Copy .env.example to .env next to the project file and put real values (database, Jwt__Key 32+ characters, AdminSeed__Username and AdminSeed__Password for the first Owner). .env is gitignored, never commit it. Real environment variables, when set, win over .env values, so hosting panels can supply the same keys directly.
+3. `dotnet build`
+4. `dotnet ef migrations add InitialCreate`
+5. `dotnet ef database update`
+6. `dotnet run`, then open /openapi/v1.json in Development. On first run, if no admin exists, the Owner account is created from the AdminSeed values in .env; after that the seed is ignored.
 
 ## Endpoints so far
 
 Public: GET /api/categories, GET /api/products, GET /api/products/{slug}, GET /api/settings, POST /api/orders, POST /api/custom-requests.
-Admin: POST /api/admin/auth/login, GET /api/admin/orders, PATCH /api/admin/orders/{id}/status, GET /api/admin/custom-requests, GET /api/admin/products, GET /api/admin/settings.
+Admin: POST /api/admin/auth/login, POST /api/admin/auth/refresh, POST /api/admin/auth/logout, GET /api/admin/orders, PATCH /api/admin/orders/{id}/status, POST /api/admin/orders/{id}/payments, POST /api/admin/payments/{id}/confirm, GET /api/admin/custom-requests, PATCH /api/admin/custom-requests/{id}/status, POST /api/admin/custom-requests/{id}/quote, POST /api/admin/custom-requests/{id}/convert, GET/POST /api/admin/products, PUT/DELETE /api/admin/products/{id}, POST /api/admin/products/{id}/images, DELETE /api/admin/products/images/{imageId}, POST /api/admin/categories, PUT/DELETE /api/admin/categories/{id}, GET/PUT /api/admin/settings.
 
-Next: admin CRUD for products/categories/settings, quote and convert custom request to order, payment recording and confirmation, image upload, frontend wiring. Hosting decided later.
+Next: first build and migrations, backend hosting and database, wiring the frontend admin dashboard to the admin endpoints, and entering the real products, photos and WhatsApp number.

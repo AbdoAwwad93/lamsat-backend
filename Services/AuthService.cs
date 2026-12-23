@@ -121,8 +121,8 @@ public class AuthService
     public string HashPassword(AdminUser user, string password) =>
         _hasher.HashPassword(user, password);
 
-    // Creates the first Owner from config (AdminSeed:Username / AdminSeed:Password,
-    // set via user secrets or environment, never committed). No-op once any admin exists.
+    // Creates the first Owner from config (AdminSeed__Username / AdminSeed__Password
+    // in .env or real environment variables, never committed). No-op once any admin exists.
     public async Task SeedOwnerAsync()
     {
         var username = _config["AdminSeed:Username"];
