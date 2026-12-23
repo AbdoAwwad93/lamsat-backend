@@ -1,6 +1,7 @@
 using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LamsatBeauty.Api.Controllers;
 
@@ -34,6 +35,7 @@ public class PublicController : ControllerBase
     [HttpGet("settings")]
     public async Task<IActionResult> Settings() => Ok(await _catalog.GetSettingsAsync());
 
+    [EnableRateLimiting("public-write")]
     [HttpPost("orders")]
     public async Task<IActionResult> CreateOrder(CreateOrderRequest request)
     {
@@ -45,6 +47,7 @@ public class PublicController : ControllerBase
             : Ok(order);
     }
 
+    [EnableRateLimiting("public-write")]
     [HttpPost("custom-requests")]
     public async Task<IActionResult> CreateCustomRequest(CreateCustomRequestRequest request)
     {

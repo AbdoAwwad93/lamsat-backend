@@ -3,6 +3,7 @@ using LamsatBeauty.Api.Models;
 using LamsatBeauty.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LamsatBeauty.Api.Controllers;
 
@@ -19,6 +20,7 @@ public class AdminController : ControllerBase
         _auth = auth;
     }
 
+    [EnableRateLimiting("login")]
     [HttpPost("auth/login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
