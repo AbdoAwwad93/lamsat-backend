@@ -13,11 +13,13 @@ public class AdminController : ControllerBase
 {
     private readonly AdminService _admin;
     private readonly AuthService _auth;
+    private readonly MediaService _media;
 
-    public AdminController(AdminService admin, AuthService auth)
+    public AdminController(AdminService admin, AuthService auth, MediaService media)
     {
         _admin = admin;
         _auth = auth;
+        _media = media;
     }
 
     [EnableRateLimiting("login")]
@@ -104,6 +106,22 @@ public class AdminController : ControllerBase
         var (orderNumber, error) = await _admin.ConvertCustomRequestAsync(id);
         return error is null ? Ok(new { orderNumber }) : BadRequest(new { message = error });
     }
+
+    [Authorize]
+    [HttpPost("products/{id:guid}/images")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> AddProductImage(Guid id, IFormFile file, [FromForm] string? altText)
+    {
+        var (image, error) = await _media.AddProductImageAsync(id, file, altText);
+        return error is null
+            ? Ok(new { image!.Id, image.Url, image.AltText, image.SortOrder })
+            : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpDelete("products/images/{imageId:guid}")]
+    public async Task<IActionResult> DeleteProductImage(Guid imageId) =>
+        await _media.DeleteProductImageAsync(imageId) ? NoContent() : NotFound();
 
     [Authorize]
     [HttpPost("categories")]
