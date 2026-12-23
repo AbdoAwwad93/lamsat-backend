@@ -82,6 +82,59 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> Products() => Ok(await _admin.GetProductsAsync());
 
     [Authorize]
+    [HttpPost("categories")]
+    public async Task<IActionResult> CreateCategory(SaveCategoryRequest request)
+    {
+        var (id, error) = await _admin.CreateCategoryAsync(request);
+        return error is null ? Ok(new { id }) : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPut("categories/{id:guid}")]
+    public async Task<IActionResult> UpdateCategory(Guid id, SaveCategoryRequest request)
+    {
+        var error = await _admin.UpdateCategoryAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpDelete("categories/{id:guid}")]
+    public async Task<IActionResult> DeleteCategory(Guid id)
+    {
+        var error = await _admin.DeleteCategoryAsync(id);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPost("products")]
+    public async Task<IActionResult> CreateProduct(SaveProductRequest request)
+    {
+        var (id, error) = await _admin.CreateProductAsync(request);
+        return error is null ? Ok(new { id }) : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpPut("products/{id:guid}")]
+    public async Task<IActionResult> UpdateProduct(Guid id, SaveProductRequest request)
+    {
+        var error = await _admin.UpdateProductAsync(id, request);
+        return error is null ? NoContent() : BadRequest(new { message = error });
+    }
+
+    [Authorize]
+    [HttpDelete("products/{id:guid}")]
+    public async Task<IActionResult> DeleteProduct(Guid id) =>
+        await _admin.DeleteProductAsync(id) ? NoContent() : NotFound();
+
+    [Authorize]
+    [HttpPut("settings")]
+    public async Task<IActionResult> UpdateSettings(UpdateSettingsRequest request)
+    {
+        await _admin.UpdateSettingsAsync(request);
+        return NoContent();
+    }
+
+    [Authorize]
     [HttpGet("settings")]
     public async Task<IActionResult> Settings() => Ok(await _admin.GetSettingsAsync());
 }

@@ -78,3 +78,39 @@ public class RecordPaymentRequest
     [MaxLength(1000)] public string? AdminNotes { get; set; }
     public bool ConfirmNow { get; set; } = true;
 }
+
+public class SaveCategoryRequest
+{
+    [Required, MaxLength(150)] public string Name { get; set; } = string.Empty;
+    [Required, MaxLength(150)] public string Slug { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveProductRequest
+{
+    [Required] public Guid CategoryId { get; set; }
+    [Required, MaxLength(200)] public string Name { get; set; } = string.Empty;
+    [Required, MaxLength(200)] public string Slug { get; set; } = string.Empty;
+    [MaxLength(3000)] public string? Description { get; set; }
+    [Range(0, 1000000)] public decimal Price { get; set; }
+    [Range(0, 1000000)] public decimal? DepositAmount { get; set; }
+    [MaxLength(200)] public string? Dimensions { get; set; }
+    [MaxLength(200)] public string? Material { get; set; }
+    [MaxLength(200)] public string? ProductionTime { get; set; }
+    public List<string> Colors { get; set; } = new();
+    public DesignStatus Status { get; set; } = DesignStatus.Hidden;
+    public bool IsFeatured { get; set; }
+    public int SortOrder { get; set; }
+}
+
+public class UpdateSettingsRequest
+{
+    [MaxLength(30)] public string WhatsappNumber { get; set; } = string.Empty;
+    [MaxLength(500)] public string WhatsappGroupUrl { get; set; } = string.Empty;
+    [MaxLength(500)] public string FacebookUrl { get; set; } = string.Empty;
+    [MaxLength(2000)] public string? DeliveryText { get; set; }
+    [MaxLength(2000)] public string? DepositPolicyText { get; set; }
+    [Range(0, 100)] public decimal DefaultDepositPercentage { get; set; } = 50m;
+    [Range(0, 100000)] public decimal DefaultDeliveryFee { get; set; }
+}

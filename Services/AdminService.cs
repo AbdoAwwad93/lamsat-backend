@@ -148,6 +148,128 @@ public class AdminService
             })
             .ToListAsync();
 
+    public async Task<(Guid? Id, string? Error)> CreateCategoryAsync(SaveCategoryRequest request)
+    {
+        if (await _db.Categories.AnyAsync(c => c.Slug == request.Slug))
+            return (null, "الـ slug ده مستخدم قبل كده.");
+        var category = new Category
+        {
+            Name = request.Name.Trim(), Slug = request.Slug.Trim().ToLowerInvariant(),
+            SortOrder = request.SortOrder, IsActive = request.IsActive
+        };
+        _db.Categories.Add(category);
+        await _db.SaveChangesAsync();
+        return (category.Id, null);
+    }
+
+    public async Task<string?> UpdateCategoryAsync(Guid id, SaveCategoryRequest request)
+    {
+        var category = await _db.Categories.FindAsync(id);
+        if (category is null) return "التصنيف مش موجود.";
+        if (await _db.Categories.AnyAsync(c => c.Slug == request.Slug && c.Id != id))
+            return "الـ slug ده مستخدم قبل كده.";
+        category.Name = request.Name.Trim();
+        category.Slug = request.Slug.Trim().ToLowerInvariant();
+        category.SortOrder = request.SortOrder;
+        category.IsActive = request.IsActive;
+        category.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<string?> DeleteCategoryAsync(Guid id)
+    {
+        var category = await _db.Categories.FindAsync(id);
+        if (category is null) return "التصنيف مش موجود.";
+        if (await _db.Products.AnyAsync(p => p.CategoryId == id))
+            return "التصنيف فيه منتجات، انقلها الأول أو عطله بدل الحذف.";
+        _db.Categories.Remove(category);
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<(Guid? Id, string? Error)> CreateProductAsync(SaveProductRequest request)
+    {
+        var error = await ValidateProductAsync(request, null);
+        if (error is not null) return (null, error);
+        var product = new Product();
+        ApplyProduct(product, request);
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+        return (product.Id, null);
+    }
+
+    public async Task<string?> UpdateProductAsync(Guid id, SaveProductRequest request)
+    {
+        var product = await _db.Products.FindAsync(id);
+        if (product is null) return "المنتج مش موجود.";
+        var error = await ValidateProductAsync(request, id);
+        if (error is not null) return error;
+        ApplyProduct(product, request);
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return null;
+    }
+
+    public async Task<bool> DeleteProductAsync(Guid id)
+    {
+        var product = await _db.Products.FindAsync(id);
+        if (product is null) return false;
+        // Orders keep their snapshots; archive instead of breaking history references.
+        product.Status = DesignStatus.Archived;
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    private async Task<string?> ValidateProductAsync(SaveProductRequest request, Guid? excludeId)
+    {
+        if (!await _db.Categories.AnyAsync(c => c.Id == request.CategoryId))
+            return "التصنيف مش موجود.";
+        if (await _db.Products.AnyAsync(p => p.Slug == request.Slug && p.Id != excludeId))
+            return "الـ slug ده مستخدم قبل كده.";
+        if (request.DepositAmount is not null && request.DepositAmount > request.Price)
+            return "العربون ما ينفعش يكون أكبر من السعر.";
+        return null;
+    }
+
+    private static void ApplyProduct(Product product, SaveProductRequest request)
+    {
+        product.CategoryId = request.CategoryId;
+        product.Name = request.Name.Trim();
+        product.Slug = request.Slug.Trim().ToLowerInvariant();
+        product.Description = request.Description;
+        product.Price = request.Price;
+        product.DepositAmount = request.DepositAmount;
+        product.Dimensions = request.Dimensions;
+        product.Material = request.Material;
+        product.ProductionTime = request.ProductionTime;
+        product.Colors = request.Colors.Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim()).Distinct().Take(20).ToList();
+        product.Status = request.Status;
+        product.IsFeatured = request.IsFeatured;
+        product.SortOrder = request.SortOrder;
+    }
+
+    public async Task UpdateSettingsAsync(UpdateSettingsRequest request)
+    {
+        var settings = await _db.StoreSettings.FirstOrDefaultAsync();
+        if (settings is null)
+        {
+            settings = new StoreSettings();
+            _db.StoreSettings.Add(settings);
+        }
+        settings.WhatsappNumber = request.WhatsappNumber.Trim();
+        settings.WhatsappGroupUrl = request.WhatsappGroupUrl.Trim();
+        settings.FacebookUrl = request.FacebookUrl.Trim();
+        settings.DeliveryText = request.DeliveryText;
+        settings.DepositPolicyText = request.DepositPolicyText;
+        settings.DefaultDepositPercentage = request.DefaultDepositPercentage;
+        settings.DefaultDeliveryFee = request.DefaultDeliveryFee;
+        settings.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
     public async Task<StoreSettings> GetSettingsAsync() =>
         await _db.StoreSettings.FirstOrDefaultAsync() ?? new StoreSettings();
 }
