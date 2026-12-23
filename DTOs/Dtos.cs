@@ -55,7 +55,13 @@ public class LoginRequest
     [Required] public string Password { get; set; } = string.Empty;
 }
 
-public record LoginDto(string Token, string Username, string Role, DateTime ExpiresAt);
+public record LoginDto(string AccessToken, string RefreshToken, string Username, string Role,
+    DateTime AccessTokenExpiresAt);
+
+public class RefreshRequest
+{
+    [Required] public string RefreshToken { get; set; } = string.Empty;
+}
 
 public class UpdateOrderStatusRequest
 {

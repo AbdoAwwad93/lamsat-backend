@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<OrderNumberCounter> OrderNumberCounters => Set<OrderNumberCounter>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +98,14 @@ public class AppDbContext : DbContext
         });
 
         modelBuilder.Entity<OrderNumberCounter>(e => e.HasKey(c => c.Year));
+
+        modelBuilder.Entity<RefreshToken>(e =>
+        {
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => new { t.AdminUserId, t.FamilyId });
+            e.HasOne(t => t.AdminUser).WithMany()
+                .HasForeignKey(t => t.AdminUserId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<AdminUser>(e =>
         {

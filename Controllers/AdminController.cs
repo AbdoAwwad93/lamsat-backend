@@ -28,6 +28,22 @@ public class AdminController : ControllerBase
             : Ok(result);
     }
 
+    [HttpPost("auth/refresh")]
+    public async Task<IActionResult> Refresh(RefreshRequest request)
+    {
+        var result = await _auth.RefreshAsync(request.RefreshToken);
+        return result is null
+            ? Unauthorized(new { message = "الجلسة انتهت، سجل دخول تاني." })
+            : Ok(result);
+    }
+
+    [HttpPost("auth/logout")]
+    public async Task<IActionResult> Logout(RefreshRequest request)
+    {
+        await _auth.LogoutAsync(request.RefreshToken);
+        return NoContent();
+    }
+
     [Authorize]
     [HttpGet("orders")]
     public async Task<IActionResult> Orders([FromQuery] OrderStatus? status) =>

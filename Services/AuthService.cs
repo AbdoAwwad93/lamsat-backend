@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using LamsatBeauty.Api.Data;
 using LamsatBeauty.Api.DTOs;
@@ -47,9 +48,48 @@ public class AuthService
         user.LastLoginAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
-        var expires = DateTime.UtcNow.AddHours(12);
+        return await IssueTokensAsync(user, Guid.NewGuid());
+    }
+
+    public async Task<LoginDto?> RefreshAsync(string refreshToken)
+    {
+        var hash = HashToken(refreshToken);
+        var stored = await _db.RefreshTokens.Include(t => t.AdminUser)
+            .FirstOrDefaultAsync(t => t.TokenHash == hash);
+        if (stored is null || stored.AdminUser is null || !stored.AdminUser.IsActive) return null;
+
+        if (stored.UsedAt is not null || stored.RevokedAt is not null)
+        {
+            // Reuse of an old token: revoke the whole family.
+            var family = await _db.RefreshTokens
+                .Where(t => t.FamilyId == stored.FamilyId && t.RevokedAt == null).ToListAsync();
+            foreach (var token in family) token.RevokedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+            return null;
+        }
+        if (stored.ExpiresAt <= DateTime.UtcNow) return null;
+
+        stored.UsedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return await IssueTokensAsync(stored.AdminUser, stored.FamilyId);
+    }
+
+    public async Task LogoutAsync(string refreshToken)
+    {
+        var hash = HashToken(refreshToken);
+        var stored = await _db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash);
+        if (stored is null) return;
+        var family = await _db.RefreshTokens
+            .Where(t => t.FamilyId == stored.FamilyId && t.RevokedAt == null).ToListAsync();
+        foreach (var token in family) token.RevokedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<LoginDto> IssueTokensAsync(AdminUser user, Guid familyId)
+    {
+        var accessExpires = DateTime.UtcNow.AddMinutes(30);
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
-        var token = new JwtSecurityToken(
+        var accessToken = new JwtSecurityToken(
             issuer: _config["Jwt:Issuer"],
             audience: _config["Jwt:Audience"],
             claims: new[]
@@ -58,12 +98,25 @@ public class AuthService
                 new Claim(ClaimTypes.Name, user.Username),
                 new Claim(ClaimTypes.Role, user.Role)
             },
-            expires: expires,
+            expires: accessExpires,
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
-        return new LoginDto(new JwtSecurityTokenHandler().WriteToken(token),
-            user.Username, user.Role, expires);
+        var refreshToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        _db.RefreshTokens.Add(new RefreshToken
+        {
+            AdminUserId = user.Id,
+            FamilyId = familyId,
+            TokenHash = HashToken(refreshToken),
+            ExpiresAt = DateTime.UtcNow.AddDays(14)
+        });
+        await _db.SaveChangesAsync();
+
+        return new LoginDto(new JwtSecurityTokenHandler().WriteToken(accessToken),
+            refreshToken, user.Username, user.Role, accessExpires);
     }
+
+    private static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     public string HashPassword(AdminUser user, string password) =>
         _hasher.HashPassword(user, password);
