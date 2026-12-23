@@ -3,7 +3,8 @@ namespace LamsatBeauty.Api.Models;
 // Single row, edited from the admin dashboard.
 public class StoreSettings
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public static readonly Guid SingletonId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    public Guid Id { get; set; } = SingletonId;
     public string WhatsappNumber { get; set; } = string.Empty;
     public string WhatsappGroupUrl { get; set; } = string.Empty;
     public string FacebookUrl { get; set; } = string.Empty;

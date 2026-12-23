@@ -49,7 +49,7 @@ public class OrderService
         await transaction.CommitAsync();
 
         return new OrderCreatedDto(order.OrderNumber, order.TotalPrice, order.DepositAmount,
-            order.DeliveryFee, order.RemainingAmount, order.Status);
+            order.DeliveryFee, order.GrandTotal, order.BalanceAfterDeposit, order.Status);
     }
 
     public async Task<Guid> CreateCustomRequestAsync(CreateCustomRequestRequest request)
@@ -89,6 +89,13 @@ public class OrderService
             await _db.SaveChangesAsync();
         }
         return customer;
+    }
+
+    public static bool IsValidEgyptianMobile(string phone)
+    {
+        var normalized = NormalizePhone(phone);
+        return normalized.Length == 11 && normalized.StartsWith("01") &&
+               normalized[2] is '0' or '1' or '2' or '5';
     }
 
     public static string NormalizePhone(string phone)

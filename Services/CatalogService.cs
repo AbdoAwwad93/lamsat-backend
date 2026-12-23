@@ -57,27 +57,19 @@ public class CatalogService
             s.DeliveryText, s.DepositPolicyText, s.DefaultDepositPercentage, s.DefaultDeliveryFee);
     }
 
-    public async Task<StoreSettings> GetSettingsEntityAsync()
-    {
-        var settings = await _db.StoreSettings.FirstOrDefaultAsync();
-        if (settings is null)
-        {
-            settings = new StoreSettings();
-            _db.StoreSettings.Add(settings);
-            await _db.SaveChangesAsync();
-        }
-        return settings;
-    }
+    // Seeded single row; reads never create settings.
+    public async Task<StoreSettings> GetSettingsEntityAsync() =>
+        await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync() ?? new StoreSettings();
 
     public static decimal DepositFor(Product product, StoreSettings settings) =>
-        product.DepositAmount ?? Math.Round(product.Price * settings.DefaultDepositPercentage / 100m, 2);
+        product.DepositAmount ?? Math.Round(product.Price * settings.DefaultDepositPercentage / 100m, 2, MidpointRounding.AwayFromZero);
 
     private static ProductDto ToDto(Product p, StoreSettings settings)
     {
         var deposit = DepositFor(p, settings);
         return new ProductDto(
             p.Id, p.Name, p.Slug, p.Description, p.Price, deposit,
-            p.Price + settings.DefaultDeliveryFee - deposit,
+            p.Price + settings.DefaultDeliveryFee - deposit, // BalanceAfterDeposit
             p.Dimensions, p.Material, p.ProductionTime, p.Colors, p.IsFeatured,
             new CategoryDto(p.Category!.Id, p.Category.Name, p.Category.Slug, p.Category.SortOrder),
             p.Images.OrderBy(i => i.SortOrder)

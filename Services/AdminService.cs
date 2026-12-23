@@ -19,7 +19,14 @@ public class AdminService
             .Select(o => new
             {
                 o.Id, o.OrderNumber, o.Type, o.Status, o.ItemDescription, o.ChosenColor,
-                o.TotalPrice, o.DepositAmount, o.DeliveryFee, o.RemainingAmount,
+                o.TotalPrice, o.DepositAmount, o.DeliveryFee,
+                // Explicit arithmetic, not the computed GrandTotal/BalanceAfterDeposit
+                // properties: those are ignored by EF and cannot be translated in a projection.
+                GrandTotal = o.TotalPrice + o.DeliveryFee,
+                BalanceAfterDeposit = o.TotalPrice + o.DeliveryFee - o.DepositAmount,
+                OutstandingAmount = o.TotalPrice + o.DeliveryFee - o.Payments
+                    .Where(p => p.Status == PaymentStatus.Confirmed && p.Kind != PaymentKind.Refund)
+                    .Sum(p => p.Amount),
                 CustomerName = o.Customer!.Name, CustomerPhone = o.Customer.Phone,
                 o.DeliveryCity, o.DeliveryAddress, o.CustomerNotes, o.AdminNotes,
                 o.CreatedAt, o.DepositConfirmedAt,

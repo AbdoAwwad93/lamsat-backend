@@ -24,7 +24,8 @@ public class Order
     public decimal TotalPrice { get; set; }
     public decimal DepositAmount { get; set; }
     public decimal DeliveryFee { get; set; }
-    public decimal RemainingAmount => TotalPrice + DeliveryFee - DepositAmount;
+    public decimal GrandTotal => TotalPrice + DeliveryFee;
+    public decimal BalanceAfterDeposit => GrandTotal - DepositAmount;
 
     // Delivery snapshot.
     public string? DeliveryCity { get; set; }

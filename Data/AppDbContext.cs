@@ -59,7 +59,8 @@ public class AppDbContext : DbContext
             e.Property(o => o.TotalPrice).HasPrecision(10, 2);
             e.Property(o => o.DepositAmount).HasPrecision(10, 2);
             e.Property(o => o.DeliveryFee).HasPrecision(10, 2);
-            e.Ignore(o => o.RemainingAmount);
+            e.Ignore(o => o.GrandTotal);
+            e.Ignore(o => o.BalanceAfterDeposit);
             e.HasOne(o => o.Customer).WithMany(c => c.Orders)
                 .HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(o => o.Product).WithMany()
@@ -85,8 +86,12 @@ public class AppDbContext : DbContext
                 .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Product>().Property(p => p.Colors).HasColumnType("text[]");
+        modelBuilder.Entity<CustomRequest>().Property(r => r.Colors).HasColumnType("text[]");
+
         modelBuilder.Entity<StoreSettings>(e =>
         {
+            e.HasData(new StoreSettings { Id = StoreSettings.SingletonId });
             e.Property(s => s.DefaultDepositPercentage).HasPrecision(5, 2);
             e.Property(s => s.DefaultDeliveryFee).HasPrecision(10, 2);
         });

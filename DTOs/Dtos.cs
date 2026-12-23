@@ -9,7 +9,7 @@ public record ProductImageDto(Guid Id, string Url, string? AltText, int SortOrde
 
 public record ProductDto(
     Guid Id, string Name, string Slug, string? Description,
-    decimal Price, decimal DepositAmount, decimal RemainingAmount,
+    decimal Price, decimal DepositAmount, decimal BalanceAfterDeposit,
     string? Dimensions, string? Material, string? ProductionTime,
     List<string> Colors, bool IsFeatured, CategoryDto Category,
     List<ProductImageDto> Images);
@@ -47,7 +47,7 @@ public class CreateCustomRequestRequest
 }
 
 public record OrderCreatedDto(string OrderNumber, decimal TotalPrice, decimal DepositAmount,
-    decimal DeliveryFee, decimal RemainingAmount, OrderStatus Status);
+    decimal DeliveryFee, decimal GrandTotal, decimal BalanceAfterDeposit, OrderStatus Status);
 
 public class LoginRequest
 {
