@@ -18,8 +18,8 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 
 ## Run locally
 
-1. Create a PostgreSQL database and set the connection string in appsettings.json (or user secrets).
-2. Set a real Jwt:Key (32+ characters) in user secrets, never commit it.
+1. Create a PostgreSQL database.
+2. Copy .env.example to .env and put real values (database, Jwt__Key 32+ characters, AdminSeed). .env is gitignored, never commit it.
 3. `dotnet ef migrations add InitialCreate`
 4. `dotnet ef database update`
 5. Set `AdminSeed:Username` and `AdminSeed:Password` in user secrets or environment (never commit them). On first run, if no admin exists, the Owner account is created from them; after that the seed is ignored.
