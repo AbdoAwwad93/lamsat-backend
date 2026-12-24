@@ -8,29 +8,15 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
 {
     public Task<bool> HasUsersAsync() => db.Users.AnyAsync();
 
-    public async Task<object> GetOrdersAsync(OrderStatus? status) =>
+    public async Task<List<Order>> GetOrdersAsync(OrderStatus? status) =>
         await db.Orders
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(order => order.Customer)
+            .Include(order => order.Payments)
+            .Include(order => order.PaymentReceipt)
             .Where(order => status == null || order.Status == status)
             .OrderByDescending(order => order.CreatedAt)
-            .Select(order => new
-            {
-                order.Id, order.OrderNumber, order.Type, order.Status, order.ItemDescription, order.ChosenColor,
-                order.TotalPrice, order.DepositAmount, order.DeliveryFee,
-                GrandTotal = order.TotalPrice + order.DeliveryFee,
-                BalanceAfterDeposit = order.TotalPrice + order.DeliveryFee - order.DepositAmount,
-                OutstandingAmount = order.TotalPrice + order.DeliveryFee - order.Payments
-                    .Where(payment => payment.Status == PaymentStatus.Confirmed &&
-                                      payment.Kind != PaymentKind.Refund)
-                    .Sum(payment => payment.Amount),
-                CustomerName = order.Customer!.Name, CustomerPhone = order.Customer.Phone,
-                order.DeliveryCity, order.DeliveryAddress, order.CustomerNotes, order.AdminNotes,
-                order.CreatedAt, order.DepositConfirmedAt,
-                Payments = order.Payments.OrderBy(payment => payment.CreatedAt).Select(payment => new
-                {
-                    payment.Id, payment.Kind, payment.Method, payment.Status, payment.Amount,
-                    payment.Reference, payment.CreatedAt, payment.ConfirmedAt
-                })
-            })
             .ToListAsync();
 
     public async Task<bool> LockOrderForUpdateAsync(Guid id)
@@ -46,6 +32,9 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
 
     public Task<Order?> GetOrderAsync(Guid id) =>
         db.Orders.FirstOrDefaultAsync(order => order.Id == id);
+
+    public Task<Order?> GetOrderForCustomerUploadAsync(Guid id) =>
+        db.Orders.AsNoTracking().FirstOrDefaultAsync(order => order.Id == id);
 
     public Task<Guid?> GetPaymentOrderIdAsync(Guid paymentId) =>
         db.Payments.Where(payment => payment.Id == paymentId)
@@ -63,26 +52,33 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
         return rows.Count > 0;
     }
 
-    public async Task<object> GetCustomRequestsAsync(CustomRequestStatus? status) =>
+    public async Task<List<CustomRequest>> GetCustomRequestsAsync(CustomRequestStatus? status) =>
         await db.CustomRequests
+            .AsNoTracking()
+            .Include(request => request.Customer)
+            .Include(request => request.ReferenceImages)
             .Where(request => status == null || request.Status == status)
             .OrderByDescending(request => request.CreatedAt)
-            .Select(request => new
-            {
-                request.Id, request.Status, request.PieceType, request.Description, request.Colors,
-                request.ColorNote, request.Size, request.Handle, request.Lining, request.Zipper,
-                request.Notes, request.ReferenceImageUrl, request.QuotedPrice,
-                request.QuotedDepositAmount, request.QuotedProductionTime, request.AdminNotes,
-                CustomerName = request.Customer!.Name, CustomerPhone = request.Customer.Phone,
-                request.CreatedAt
-            })
             .ToListAsync();
 
     public Task<CustomRequest?> GetCustomRequestAsync(Guid id) =>
         db.CustomRequests.FirstOrDefaultAsync(request => request.Id == id);
 
+    public Task<CustomRequest?> GetCustomRequestForCustomerUploadAsync(Guid id) =>
+        db.CustomRequests.AsNoTracking().FirstOrDefaultAsync(request => request.Id == id);
+
+    public Task<int> GetCustomRequestImageCountAsync(Guid customRequestId) =>
+        db.CustomRequestImages.CountAsync(image => image.CustomRequestId == customRequestId);
+
+    public Task<CustomRequestImage?> GetCustomRequestImageAsync(Guid customRequestId, Guid imageId) =>
+        db.CustomRequestImages.AsNoTracking().FirstOrDefaultAsync(
+            image => image.CustomRequestId == customRequestId && image.Id == imageId);
+
     public Task<bool> OrderExistsForCustomRequestAsync(Guid customRequestId) =>
         db.Orders.AnyAsync(order => order.CustomRequestId == customRequestId);
+
+    public Task<PaymentReceipt?> GetPaymentReceiptAsync(Guid orderId) =>
+        db.PaymentReceipts.AsNoTracking().FirstOrDefaultAsync(receipt => receipt.OrderId == orderId);
 
     public async Task<object> GetProductsAsync() =>
         await db.Products
@@ -138,6 +134,10 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
     public void AddProduct(Product product) => db.Products.Add(product);
 
     public void AddPayment(Payment payment) => db.Payments.Add(payment);
+
+    public void AddPaymentReceipt(PaymentReceipt receipt) => db.PaymentReceipts.Add(receipt);
+
+    public void AddCustomRequestImage(CustomRequestImage image) => db.CustomRequestImages.Add(image);
 
     public void AddSettings(StoreSettings settings) => db.StoreSettings.Add(settings);
 

@@ -41,4 +41,5 @@ public class Order
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<Payment> Payments { get; set; } = new List<Payment>();
+    public PaymentReceipt? PaymentReceipt { get; set; }
 }

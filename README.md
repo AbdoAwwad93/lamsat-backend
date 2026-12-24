@@ -11,7 +11,7 @@ ASP.NET Core 10 Web API, simple structure: Models, Services, Controllers. No Cle
 
 ## Models
 
-Category, Product (design), ProductImage, Customer, Order, CustomRequest, Payment, StoreSettings, AdminUser.
+Category, Product (design), ProductImage, Customer, Order, CustomRequest, CustomRequestImage, Payment, PaymentReceipt, StoreSettings, AdminUser.
 
 Order flow: PendingConfirmation, AwaitingDeposit, InProduction, ReadyForDelivery, Delivered, Cancelled.
 Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
@@ -29,11 +29,13 @@ In Swagger UI, call `POST /api/admin/auth/login` to authorize protected endpoint
 
 ## Neon object storage
 
-The app has three configured bucket names: `NeonStorage__Buckets__ProductImages`, `NeonStorage__Buckets__CustomOrderImages`, and `NeonStorage__Buckets__PaymentReceipts`, plus the four `AWS_*` connection values. Currently only the product-image bucket is wired to uploads and deletes; it must use `public_read` because product image URLs are public. Choose this access level when creating the bucket; Neon does not allow changing a bucket's access level later. Keep the custom-order image and payment-receipt buckets private until those upload and authorized-viewing flows are implemented. The API does not fall back to local disk, and validates the product bucket configuration when an image operation runs rather than at startup.
+The app has three configured bucket names: `NeonStorage__Buckets__ProductImages`, `NeonStorage__Buckets__CustomOrderImages`, and `NeonStorage__Buckets__PaymentReceipts`, plus the four `AWS_*` connection values. The product-image bucket must use `public_read` because product image URLs are public. The custom-order image and payment-receipt buckets must remain private; admins retrieve those images through authenticated API routes. Choose each bucket's access level when creating it; Neon does not allow changing it later. The API does not fall back to local disk and validates each bucket's configuration when that bucket is used.
+
+Customer upload routes do not require an admin login. Order/custom-request creation returns a scoped upload capability token, sent in the `X-Customer-Upload-Token` header when uploading. Tokens are resource- and purpose-scoped, expire after 30 days, and are not admin access tokens. Custom requests accept up to five reference images; each order accepts one payment receipt image. Uploads are limited to 5 MiB and validated by image extension and file signature. The related EF migration must be applied before these uploads can be persisted.
 
 ## Endpoints so far
 
-Public: GET /api/categories, GET /api/products, GET /api/products/{slug}, GET /api/settings, POST /api/orders, POST /api/custom-requests.
-Admin: POST /api/admin/auth/login, POST /api/admin/auth/refresh, POST /api/admin/auth/logout, GET /api/admin/orders, PATCH /api/admin/orders/{id}/status, POST /api/admin/orders/{id}/payments, POST /api/admin/payments/{id}/confirm, GET /api/admin/custom-requests, PATCH /api/admin/custom-requests/{id}/status, POST /api/admin/custom-requests/{id}/quote, POST /api/admin/custom-requests/{id}/convert, GET/POST /api/admin/products, PUT/DELETE /api/admin/products/{id}, POST /api/admin/products/{id}/images, DELETE /api/admin/products/images/{imageId}, POST /api/admin/categories, PUT/DELETE /api/admin/categories/{id}, GET/PUT /api/admin/settings.
+Public: GET /api/categories, GET /api/products, GET /api/products/{slug}, GET /api/settings, POST /api/orders, POST /api/custom-requests, POST /api/custom-requests/{id}/reference-images, POST /api/payment-receipt.
+Admin: POST /api/admin/auth/login, POST /api/admin/auth/refresh, POST /api/admin/auth/logout, GET /api/admin/orders, GET /api/admin/orders/{orderId}/payment-receipt, PATCH /api/admin/orders/{id}/status, POST /api/admin/orders/{id}/payments, POST /api/admin/payments/{id}/confirm, GET /api/admin/custom-requests, GET /api/admin/custom-requests/{id}/reference-image (legacy), GET /api/admin/custom-requests/{id}/reference-images/{imageId}, PATCH /api/admin/custom-requests/{id}/status, POST /api/admin/custom-requests/{id}/quote, POST /api/admin/custom-requests/{id}/convert, GET/POST /api/admin/products, PUT/DELETE /api/admin/products/{id}, POST /api/admin/products/{id}/images, DELETE /api/admin/products/images/{imageId}, POST /api/admin/categories, PUT/DELETE /api/admin/categories/{id}, GET/PUT /api/admin/settings.
 
 Next: first build and migrations, backend hosting and database, wiring the frontend admin dashboard to the admin endpoints, and entering the real products, photos and WhatsApp number.

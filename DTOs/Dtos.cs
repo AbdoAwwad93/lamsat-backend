@@ -47,7 +47,10 @@ public class CreateCustomRequestRequest
 }
 
 public record OrderCreatedDto(string OrderNumber, decimal TotalPrice, decimal DepositAmount,
-    decimal DeliveryFee, decimal GrandTotal, decimal BalanceAfterDeposit, OrderStatus Status);
+    decimal DeliveryFee, decimal GrandTotal, decimal BalanceAfterDeposit, OrderStatus Status,
+    string UploadToken);
+
+public record CustomRequestCreatedDto(Guid Id, string UploadToken);
 
 public class LoginRequest
 {

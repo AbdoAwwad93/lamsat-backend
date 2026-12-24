@@ -7,8 +7,13 @@ namespace LamsatBeauty.Api.Services;
 public class OrderService
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICustomerUploadTokenService _uploadTokens;
 
-    public OrderService(IUnitOfWork unitOfWork) => _unitOfWork = unitOfWork;
+    public OrderService(IUnitOfWork unitOfWork, ICustomerUploadTokenService uploadTokens)
+    {
+        _unitOfWork = unitOfWork;
+        _uploadTokens = uploadTokens;
+    }
 
     public async Task<OrderCreatedDto?> CreateCatalogOrderAsync(CreateOrderRequest request)
     {
@@ -40,11 +45,12 @@ public class OrderService
             _unitOfWork.Orders.AddOrder(order);
             await _unitOfWork.Orders.SaveChangesAsync();
             return new OrderCreatedDto(order.OrderNumber, order.TotalPrice, order.DepositAmount,
-                order.DeliveryFee, order.GrandTotal, order.BalanceAfterDeposit, order.Status);
+                order.DeliveryFee, order.GrandTotal, order.BalanceAfterDeposit, order.Status,
+                _uploadTokens.CreateToken(order.Id, CustomerUploadPurpose.OrderPaymentReceipt));
         });
     }
 
-    public async Task<Guid> CreateCustomRequestAsync(CreateCustomRequestRequest request)
+    public async Task<CustomRequestCreatedDto> CreateCustomRequestAsync(CreateCustomRequestRequest request)
     {
         var customer = await GetOrCreateCustomerAsync(
             request.CustomerName, request.CustomerPhone, request.City, null);
@@ -65,7 +71,9 @@ public class OrderService
 
         _unitOfWork.Orders.AddCustomRequest(customRequest);
         await _unitOfWork.Orders.SaveChangesAsync();
-        return customRequest.Id;
+        return new CustomRequestCreatedDto(
+            customRequest.Id,
+            _uploadTokens.CreateToken(customRequest.Id, CustomerUploadPurpose.CustomRequestReference));
     }
 
     private async Task<Customer> GetOrCreateCustomerAsync(

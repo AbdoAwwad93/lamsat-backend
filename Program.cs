@@ -151,6 +151,8 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AdminUserSeeder>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<MediaService>();
+builder.Services.AddScoped<ICustomerUploadTokenService, CustomerUploadTokenService>();
+builder.Services.AddScoped<ICustomerMediaService, CustomerMediaService>();
 builder.Services.AddSingleton<IObjectStorage, NeonObjectStorage>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

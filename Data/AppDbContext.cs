@@ -15,7 +15,9 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<CustomRequest> CustomRequests => Set<CustomRequest>();
+    public DbSet<CustomRequestImage> CustomRequestImages => Set<CustomRequestImage>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<OrderNumberCounter> OrderNumberCounters => Set<OrderNumberCounter>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -94,6 +96,9 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
                 .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(o => o.CustomRequest).WithOne(r => r.Order)
                 .HasForeignKey<Order>(o => o.CustomRequestId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(o => o.PaymentReceipt).WithOne(receipt => receipt.Order)
+                .HasForeignKey<PaymentReceipt>(receipt => receipt.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CustomRequest>(e =>
@@ -127,6 +132,19 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
             e.Property(p => p.Amount).HasPrecision(10, 2);
             e.HasOne(p => p.Order).WithMany(o => o.Payments)
                 .HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PaymentReceipt>(e =>
+        {
+            e.Property(receipt => receipt.PublicId).IsRequired();
+        });
+
+        modelBuilder.Entity<CustomRequestImage>(e =>
+        {
+            e.HasIndex(image => new { image.CustomRequestId, image.CreatedAt });
+            e.Property(image => image.PublicId).IsRequired();
+            e.HasOne(image => image.CustomRequest).WithMany(request => request.ReferenceImages)
+                .HasForeignKey(image => image.CustomRequestId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Product>().Property(p => p.Colors).HasColumnType("text[]");

@@ -10,8 +10,53 @@ public class AdminService
 
     public AdminService(IUnitOfWork unitOfWork) => _unitOfWork = unitOfWork;
 
-    public Task<object> GetOrdersAsync(OrderStatus? status) =>
-        _unitOfWork.Admin.GetOrdersAsync(status);
+    public async Task<object> GetOrdersAsync(OrderStatus? status)
+    {
+        var orders = await _unitOfWork.Admin.GetOrdersAsync(status);
+        return orders.Select(order => new
+        {
+            order.Id,
+            order.OrderNumber,
+            order.Type,
+            order.Status,
+            order.ItemDescription,
+            order.ChosenColor,
+            order.TotalPrice,
+            order.DepositAmount,
+            order.DeliveryFee,
+            order.GrandTotal,
+            order.BalanceAfterDeposit,
+            OutstandingAmount = order.GrandTotal - order.Payments
+                .Where(payment => payment.Status == PaymentStatus.Confirmed &&
+                                  payment.Kind != PaymentKind.Refund)
+                .Sum(payment => payment.Amount),
+            CustomerName = order.Customer!.Name,
+            CustomerPhone = order.Customer.Phone,
+            order.DeliveryCity,
+            order.DeliveryAddress,
+            order.CustomerNotes,
+            order.AdminNotes,
+            order.CreatedAt,
+            order.DepositConfirmedAt,
+            Payments = order.Payments.OrderBy(payment => payment.CreatedAt).Select(payment => new
+            {
+                payment.Id,
+                payment.Kind,
+                payment.Method,
+                payment.Status,
+                payment.Amount,
+                payment.Reference,
+                payment.CreatedAt,
+                payment.ConfirmedAt
+            }),
+            PaymentReceipt = order.PaymentReceipt is null ? null : new
+            {
+                order.PaymentReceipt.Id,
+                Url = $"/api/admin/orders/{order.Id}/payment-receipt",
+                order.PaymentReceipt.CreatedAt
+            }
+        }).ToList();
+    }
 
     private static readonly Dictionary<OrderStatus, OrderStatus[]> AllowedTransitions = new()
     {
@@ -164,8 +209,40 @@ public class AdminService
             return (true, null);
         });
 
-    public Task<object> GetCustomRequestsAsync(CustomRequestStatus? status) =>
-        _unitOfWork.Admin.GetCustomRequestsAsync(status);
+    public async Task<object> GetCustomRequestsAsync(CustomRequestStatus? status)
+    {
+        var requests = await _unitOfWork.Admin.GetCustomRequestsAsync(status);
+        return requests.Select(request => new
+        {
+            request.Id,
+            request.Status,
+            request.PieceType,
+            request.Description,
+            request.Colors,
+            request.ColorNote,
+            request.Size,
+            request.Handle,
+            request.Lining,
+            request.Zipper,
+            request.Notes,
+            ReferenceImageUrl = request.ReferenceImagePublicId is null
+                ? request.ReferenceImageUrl
+                : $"/api/admin/custom-requests/{request.Id}/reference-image",
+            ReferenceImages = request.ReferenceImages.OrderBy(image => image.CreatedAt).Select(image => new
+            {
+                image.Id,
+                Url = $"/api/admin/custom-requests/{request.Id}/reference-images/{image.Id}",
+                image.CreatedAt
+            }),
+            request.QuotedPrice,
+            request.QuotedDepositAmount,
+            request.QuotedProductionTime,
+            request.AdminNotes,
+            CustomerName = request.Customer!.Name,
+            CustomerPhone = request.Customer.Phone,
+            request.CreatedAt
+        }).ToList();
+    }
 
     public Task<object> GetProductsAsync() => _unitOfWork.Admin.GetProductsAsync();
 

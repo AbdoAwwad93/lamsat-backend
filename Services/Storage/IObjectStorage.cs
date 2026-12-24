@@ -2,8 +2,12 @@ namespace LamsatBeauty.Api.Services.Storage;
 
 public interface IObjectStorage
 {
-    string GetPublicUrl(string objectKey);
+    string GetPublicUrl(ObjectStorageBucket bucket, string objectKey);
     Task UploadAsync(
-        string objectKey, Stream content, string contentType, CancellationToken cancellationToken);
-    Task DeleteAsync(string objectKey, CancellationToken cancellationToken);
+        ObjectStorageBucket bucket, string objectKey, Stream content, string contentType,
+        CancellationToken cancellationToken);
+    Task DeleteAsync(
+        ObjectStorageBucket bucket, string objectKey, CancellationToken cancellationToken);
+    Task<StoredObject?> DownloadAsync(
+        ObjectStorageBucket bucket, string objectKey, CancellationToken cancellationToken);
 }

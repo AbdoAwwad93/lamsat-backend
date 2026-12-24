@@ -5,16 +5,21 @@ namespace LamsatBeauty.Api.Repositories;
 public interface IAdminRepository
 {
     Task<bool> HasUsersAsync();
-    Task<object> GetOrdersAsync(OrderStatus? status);
+    Task<List<Order>> GetOrdersAsync(OrderStatus? status);
     Task<bool> LockOrderForUpdateAsync(Guid id);
     Task<Order?> GetOrderWithPaymentsAsync(Guid id);
     Task<Order?> GetOrderAsync(Guid id);
+    Task<Order?> GetOrderForCustomerUploadAsync(Guid id);
     Task<Guid?> GetPaymentOrderIdAsync(Guid paymentId);
     Task<Payment?> GetPaymentAsync(Guid id);
     Task<bool> LockCustomRequestForUpdateAsync(Guid id);
-    Task<object> GetCustomRequestsAsync(CustomRequestStatus? status);
+    Task<List<CustomRequest>> GetCustomRequestsAsync(CustomRequestStatus? status);
     Task<CustomRequest?> GetCustomRequestAsync(Guid id);
+    Task<CustomRequest?> GetCustomRequestForCustomerUploadAsync(Guid id);
+    Task<int> GetCustomRequestImageCountAsync(Guid customRequestId);
+    Task<CustomRequestImage?> GetCustomRequestImageAsync(Guid customRequestId, Guid imageId);
     Task<bool> OrderExistsForCustomRequestAsync(Guid customRequestId);
+    Task<PaymentReceipt?> GetPaymentReceiptAsync(Guid orderId);
     Task<object> GetProductsAsync();
     Task<StoreSettings?> GetSettingsForUpdateAsync();
     Task<StoreSettings?> GetSettingsAsync();
@@ -29,6 +34,8 @@ public interface IAdminRepository
     void RemoveCategory(Category category);
     void AddProduct(Product product);
     void AddPayment(Payment payment);
+    void AddPaymentReceipt(PaymentReceipt receipt);
+    void AddCustomRequestImage(CustomRequestImage image);
     void AddSettings(StoreSettings settings);
     Task SaveChangesAsync();
 }

@@ -1,0 +1,68 @@
+@baseUrl = http://localhost:5000
+@customRequestId = paste-custom-request-id
+@customUploadToken = paste-custom-request-upload-token
+@orderUploadToken = paste-order-upload-token
+@adminAccessToken = paste-admin-access-token
+@customImageId = paste-custom-image-id
+@orderId = paste-order-id
+
+### Create a custom request (copy id and uploadToken from the response)
+POST {{baseUrl}}/api/custom-requests
+Content-Type: application/json
+
+{
+  "customerName": "Test Customer",
+  "customerPhone": "01012345678",
+  "city": "Cairo",
+  "pieceType": "Handmade bag",
+  "description": "A small handmade bag with a zip closure",
+  "colors": ["blue", "white"],
+  "size": "20 x 15 cm",
+  "lining": true,
+  "zipper": true
+}
+
+### Upload a custom-request reference image (repeat up to five times)
+POST {{baseUrl}}/api/custom-requests/{{customRequestId}}/reference-images
+X-Customer-Upload-Token: {{customUploadToken}}
+Content-Type: multipart/form-data; boundary=UploadBoundary
+
+--UploadBoundary
+Content-Disposition: form-data; name="file"; filename="reference.jpg"
+Content-Type: image/jpeg
+
+< ./reference.jpg
+--UploadBoundary--
+
+### Create a catalog order (copy uploadToken from the response)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "productId": "paste-product-id",
+  "customerName": "Test Customer",
+  "customerPhone": "01012345678",
+  "city": "Cairo",
+  "address": "Test address",
+  "chosenColor": "blue"
+}
+
+### Upload the order's single payment receipt
+POST {{baseUrl}}/api/payment-receipt
+X-Customer-Upload-Token: {{orderUploadToken}}
+Content-Type: multipart/form-data; boundary=UploadBoundary
+
+--UploadBoundary
+Content-Disposition: form-data; name="file"; filename="receipt.jpg"
+Content-Type: image/jpeg
+
+< ./receipt.jpg
+--UploadBoundary--
+
+### Admin: review the private custom-request image
+GET {{baseUrl}}/api/admin/custom-requests/{{customRequestId}}/reference-images/{{customImageId}}
+Authorization: Bearer {{adminAccessToken}}
+
+### Admin: review a private payment receipt
+GET {{baseUrl}}/api/admin/orders/{{orderId}}/payment-receipt
+Authorization: Bearer {{adminAccessToken}}

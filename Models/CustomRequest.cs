@@ -31,5 +31,6 @@ public class CustomRequest
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    public ICollection<CustomRequestImage> ReferenceImages { get; set; } = new List<CustomRequestImage>();
     public Order? Order { get; set; }
 }

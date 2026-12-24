@@ -1,6 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using System.Net;
 
 namespace LamsatBeauty.Api.Services.Storage;
 
@@ -27,22 +28,25 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         });
     }
 
-    public string GetPublicUrl(string objectKey)
+    public string GetPublicUrl(ObjectStorageBucket bucket, string objectKey)
     {
+        if (bucket != ObjectStorageBucket.ProductImages)
+            throw new InvalidOperationException("Only product images are served through public object URLs.");
         ValidateObjectKey(objectKey);
         var settings = _settings.Value;
         var escapedKey = string.Join(
             '/', objectKey.Split('/').Select(Uri.EscapeDataString));
-        return $"{settings.Endpoint}/{Uri.EscapeDataString(settings.ProductImagesBucket)}/{escapedKey}";
+        return $"{settings.Endpoint}/{Uri.EscapeDataString(GetBucketName(settings, bucket))}/{escapedKey}";
     }
 
     public async Task UploadAsync(
-        string objectKey, Stream content, string contentType, CancellationToken cancellationToken)
+        ObjectStorageBucket bucket, string objectKey, Stream content, string contentType,
+        CancellationToken cancellationToken)
     {
         ValidateObjectKey(objectKey);
         var request = new PutObjectRequest
         {
-            BucketName = _settings.Value.ProductImagesBucket,
+            BucketName = GetBucketName(_settings.Value, bucket),
             Key = objectKey,
             InputStream = content,
             ContentType = contentType
@@ -50,15 +54,40 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         await _client.Value.PutObjectAsync(request, cancellationToken);
     }
 
-    public async Task DeleteAsync(string objectKey, CancellationToken cancellationToken)
+    public async Task DeleteAsync(
+        ObjectStorageBucket bucket, string objectKey, CancellationToken cancellationToken)
     {
         ValidateObjectKey(objectKey);
         var request = new DeleteObjectRequest
         {
-            BucketName = _settings.Value.ProductImagesBucket,
+            BucketName = GetBucketName(_settings.Value, bucket),
             Key = objectKey
         };
         await _client.Value.DeleteObjectAsync(request, cancellationToken);
+    }
+
+    public async Task<StoredObject?> DownloadAsync(
+        ObjectStorageBucket bucket, string objectKey, CancellationToken cancellationToken)
+    {
+        ValidateObjectKey(objectKey);
+        var request = new GetObjectRequest
+        {
+            BucketName = GetBucketName(_settings.Value, bucket),
+            Key = objectKey
+        };
+
+        try
+        {
+            using var response = await _client.Value.GetObjectAsync(request, cancellationToken);
+            await using var content = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(content, cancellationToken);
+            return new StoredObject(content.ToArray(), response.Headers.ContentType);
+        }
+        catch (AmazonS3Exception exception) when (
+            exception.StatusCode == HttpStatusCode.NotFound || exception.ErrorCode == "NoSuchKey")
+        {
+            return null;
+        }
     }
 
     public void Dispose()
@@ -72,8 +101,6 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         var region = configuration["AWS_REGION"];
         var accessKeyId = configuration["AWS_ACCESS_KEY_ID"];
         var secretAccessKey = configuration["AWS_SECRET_ACCESS_KEY"];
-        var productImagesBucket = configuration["NeonStorage:Buckets:ProductImages"];
-
         if (string.IsNullOrWhiteSpace(endpointValue) ||
             !Uri.TryCreate(endpointValue, UriKind.Absolute, out var endpoint) ||
             endpoint.Scheme != Uri.UriSchemeHttps)
@@ -81,13 +108,33 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
                 "AWS_ENDPOINT_URL_S3 must be a valid HTTPS Neon storage endpoint.");
         if (string.IsNullOrWhiteSpace(region) ||
             string.IsNullOrWhiteSpace(accessKeyId) ||
-            string.IsNullOrWhiteSpace(secretAccessKey) ||
-            string.IsNullOrWhiteSpace(productImagesBucket))
+            string.IsNullOrWhiteSpace(secretAccessKey))
             throw new InvalidOperationException(
-                "Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and NeonStorage:Buckets:ProductImages for Neon storage.");
+                "Set AWS_REGION, AWS_ACCESS_KEY_ID, and AWS_SECRET_ACCESS_KEY for Neon storage.");
 
         return new StorageSettings(
-            endpoint.ToString().TrimEnd('/'), region, accessKeyId, secretAccessKey, productImagesBucket);
+            endpoint.ToString().TrimEnd('/'), region, accessKeyId, secretAccessKey,
+            configuration["NeonStorage:Buckets:ProductImages"],
+            configuration["NeonStorage:Buckets:CustomOrderImages"],
+            configuration["NeonStorage:Buckets:PaymentReceipts"]);
+    }
+
+    private static string GetBucketName(StorageSettings settings, ObjectStorageBucket bucket)
+    {
+        var (value, settingName) = bucket switch
+        {
+            ObjectStorageBucket.ProductImages =>
+                (settings.ProductImagesBucket, "NeonStorage:Buckets:ProductImages"),
+            ObjectStorageBucket.CustomOrderImages =>
+                (settings.CustomOrderImagesBucket, "NeonStorage:Buckets:CustomOrderImages"),
+            ObjectStorageBucket.PaymentReceipts =>
+                (settings.PaymentReceiptsBucket, "NeonStorage:Buckets:PaymentReceipts"),
+            _ => throw new ArgumentOutOfRangeException(nameof(bucket))
+        };
+
+        return string.IsNullOrWhiteSpace(value)
+            ? throw new InvalidOperationException($"Set {settingName} for Neon storage.")
+            : value;
     }
 
     private static void ValidateObjectKey(string objectKey)
@@ -99,5 +146,11 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
     }
 
     private sealed record StorageSettings(
-        string Endpoint, string Region, string AccessKeyId, string SecretAccessKey, string ProductImagesBucket);
+        string Endpoint,
+        string Region,
+        string AccessKeyId,
+        string SecretAccessKey,
+        string? ProductImagesBucket,
+        string? CustomOrderImagesBucket,
+        string? PaymentReceiptsBucket);
 }

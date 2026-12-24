@@ -222,6 +222,29 @@ namespace LamsatBeauty.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LamsatBeauty.Api.Models.CustomRequestImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PublicId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomRequestId", "CreatedAt");
+
+                    b.ToTable("CustomRequestImages");
+                });
+
             modelBuilder.Entity("LamsatBeauty.Api.Models.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -435,6 +458,30 @@ namespace LamsatBeauty.Api.Migrations
 
                             t.HasCheckConstraint("CK_Payments_Status", "\"Status\" IN (1, 2, 3)");
                         });
+                });
+
+            modelBuilder.Entity("LamsatBeauty.Api.Models.PaymentReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PublicId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.ToTable("PaymentReceipts");
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Product", b =>
@@ -792,6 +839,17 @@ namespace LamsatBeauty.Api.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("LamsatBeauty.Api.Models.CustomRequestImage", b =>
+                {
+                    b.HasOne("LamsatBeauty.Api.Models.CustomRequest", "CustomRequest")
+                        .WithMany("ReferenceImages")
+                        .HasForeignKey("CustomRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CustomRequest");
+                });
+
             modelBuilder.Entity("LamsatBeauty.Api.Models.Order", b =>
                 {
                     b.HasOne("LamsatBeauty.Api.Models.CustomRequest", "CustomRequest")
@@ -822,6 +880,17 @@ namespace LamsatBeauty.Api.Migrations
                     b.HasOne("LamsatBeauty.Api.Models.Order", "Order")
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("LamsatBeauty.Api.Models.PaymentReceipt", b =>
+                {
+                    b.HasOne("LamsatBeauty.Api.Models.Order", "Order")
+                        .WithOne("PaymentReceipt")
+                        .HasForeignKey("LamsatBeauty.Api.Models.PaymentReceipt", "OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -920,6 +989,8 @@ namespace LamsatBeauty.Api.Migrations
             modelBuilder.Entity("LamsatBeauty.Api.Models.CustomRequest", b =>
                 {
                     b.Navigation("Order");
+
+                    b.Navigation("ReferenceImages");
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Customer", b =>
@@ -931,6 +1002,8 @@ namespace LamsatBeauty.Api.Migrations
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Order", b =>
                 {
+                    b.Navigation("PaymentReceipt");
+
                     b.Navigation("Payments");
                 });
 

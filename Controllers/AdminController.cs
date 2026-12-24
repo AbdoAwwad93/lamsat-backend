@@ -1,6 +1,7 @@
 using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Models;
 using LamsatBeauty.Api.Services;
+using LamsatBeauty.Api.Services.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,15 +15,18 @@ public class AdminController : ControllerBase
     private readonly AdminService _admin;
     private readonly AuthService _auth;
     private readonly MediaService _media;
+    private readonly ICustomerMediaService _customerMedia;
 
     public AdminController(
         AdminService admin,
         AuthService auth,
-        MediaService media)
+        MediaService media,
+        ICustomerMediaService customerMedia)
     {
         _admin = admin;
         _auth = auth;
         _media = media;
+        _customerMedia = customerMedia;
     }
 
     [EnableRateLimiting("login")]
@@ -61,6 +65,16 @@ public class AdminController : ControllerBase
         Ok(await _admin.GetOrdersAsync(status));
 
     [Authorize]
+    [HttpGet("orders/{orderId:guid}/payment-receipt")]
+    public async Task<IActionResult> PaymentReceipt(
+        Guid orderId, CancellationToken cancellationToken)
+    {
+        var image = await _customerMedia.GetPaymentReceiptForAdminAsync(
+            orderId, cancellationToken);
+        return PrivateImage(image);
+    }
+
+    [Authorize]
     [HttpPatch("orders/{id:guid}/status")]
     public async Task<IActionResult> UpdateOrderStatus(Guid id, UpdateOrderStatusRequest request)
     {
@@ -89,6 +103,24 @@ public class AdminController : ControllerBase
     [HttpGet("custom-requests")]
     public async Task<IActionResult> CustomRequests([FromQuery] CustomRequestStatus? status) =>
         Ok(await _admin.GetCustomRequestsAsync(status));
+
+    [Authorize]
+    [HttpGet("custom-requests/{id:guid}/reference-image")]
+    public async Task<IActionResult> CustomReferenceImage(Guid id, CancellationToken cancellationToken)
+    {
+        var image = await _customerMedia.GetLegacyCustomReferenceForAdminAsync(id, cancellationToken);
+        return PrivateImage(image);
+    }
+
+    [Authorize]
+    [HttpGet("custom-requests/{id:guid}/reference-images/{imageId:guid}")]
+    public async Task<IActionResult> CustomReferenceImage(
+        Guid id, Guid imageId, CancellationToken cancellationToken)
+    {
+        var image = await _customerMedia.GetCustomReferenceForAdminAsync(
+            id, imageId, cancellationToken);
+        return PrivateImage(image);
+    }
 
     [Authorize]
     [HttpGet("products")]
@@ -191,4 +223,15 @@ public class AdminController : ControllerBase
     [Authorize]
     [HttpGet("settings")]
     public async Task<IActionResult> Settings() => Ok(await _admin.GetSettingsAsync());
+
+    private IActionResult PrivateImage(StoredObject? image)
+    {
+        if (image is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        var contentType = image.ContentType is "image/jpeg" or "image/png" or "image/webp"
+            ? image.ContentType
+            : "application/octet-stream";
+        return File(image.Content, contentType);
+    }
 }

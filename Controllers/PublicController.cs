@@ -2,6 +2,7 @@ using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 
 namespace LamsatBeauty.Api.Controllers;
 
@@ -11,11 +12,14 @@ public class PublicController : ControllerBase
 {
     private readonly CatalogService _catalog;
     private readonly OrderService _orders;
+    private readonly ICustomerMediaService _customerMedia;
 
-    public PublicController(CatalogService catalog, OrderService orders)
+    public PublicController(
+        CatalogService catalog, OrderService orders, ICustomerMediaService customerMedia)
     {
         _catalog = catalog;
         _orders = orders;
+        _customerMedia = customerMedia;
     }
 
     [HttpGet("categories")]
@@ -53,7 +57,55 @@ public class PublicController : ControllerBase
     {
         if (!_orders.IsValidEgyptianMobile(request.CustomerPhone))
             return BadRequest(new { message = "رقم الموبايل مش صحيح." });
-        var id = await _orders.CreateCustomRequestAsync(request);
-        return Ok(new { id, message = "وصلنا طلبك، هنكلمك على واتساب قريب." });
+        var created = await _orders.CreateCustomRequestAsync(request);
+        return Ok(new
+        {
+            created.Id,
+            created.UploadToken,
+            message = "وصلنا طلبك، هنكلمك على واتساب قريب."
+        });
     }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("public-write")]
+    [HttpPost("custom-requests/{id:guid}/reference-images")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadCustomReference(
+        Guid id,
+        IFormFile file,
+        [FromHeader(Name = "X-Customer-Upload-Token")] string? uploadToken,
+        CancellationToken cancellationToken)
+    {
+        var result = await _customerMedia.UploadCustomReferenceAsync(
+            id, uploadToken, file, cancellationToken);
+        return result.Failure is null
+            ? Ok(new { imageId = result.ResourceId, message = "تم رفع صورة التصميم بنجاح." })
+            : UploadFailure(result);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("public-write")]
+    [HttpPost("payment-receipt")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadPaymentReceipt(
+        IFormFile file,
+        [FromHeader(Name = "X-Customer-Upload-Token")] string? uploadToken,
+        CancellationToken cancellationToken)
+    {
+        var result = await _customerMedia.UploadPaymentReceiptAsync(
+            uploadToken, file, cancellationToken);
+        return result.Failure is null
+            ? Ok(new { receiptId = result.ResourceId, message = "تم رفع إيصال الدفع للمراجعة." })
+            : UploadFailure(result);
+    }
+
+    private IActionResult UploadFailure(CustomerUploadResult result) =>
+        result.Failure switch
+        {
+            CustomerUploadFailure.InvalidToken => Unauthorized(new { message = result.Message }),
+            CustomerUploadFailure.NotFound => NotFound(new { message = result.Message }),
+            CustomerUploadFailure.InvalidImage => BadRequest(new { message = result.Message }),
+            CustomerUploadFailure.Conflict => Conflict(new { message = result.Message }),
+            _ => Problem(statusCode: StatusCodes.Status500InternalServerError)
+        };
 }
