@@ -23,7 +23,9 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 3. `dotnet restore`
 4. `dotnet build`
 5. `dotnet ef database update` to apply the checked-in migrations, including the ASP.NET Core Identity schema.
-6. Run with `ASPNETCORE_ENVIRONMENT=Development`, then open /openapi/v1.json. On first run, if no admin exists, the Owner account is created from the AdminSeed values in .env; after that the seed is ignored. Outside Development, startup requires a non-wildcard AllowedHosts value.
+6. Run `dotnet run` using the `LamsatBeauty.Api` launch profile; it sets Development, configures HTTP/HTTPS ports, and opens `/swagger`. The raw OpenAPI document is at `/openapi/v1.json`. Both are available only in Development. On first run, if no admin exists, the Owner account is created from the AdminSeed values in .env; after that the seed is ignored. Outside Development, startup requires a non-wildcard AllowedHosts value.
+
+In Swagger UI, call `POST /api/admin/auth/login` to authorize protected endpoints. The UI keeps the access and rotating refresh tokens in memory and refreshes the access token before the next protected request when less than 60 seconds remain. Tokens are not persisted; closing or reloading the page requires logging in again. `POST /api/admin/auth/refresh` remains available for manual use.
 
 ## Neon object storage
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +14,9 @@ using LamsatBeauty.Api.Services.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using Newtonsoft.Json.Linq;
+using NSwag.AspNetCore;
 
 EnvLoader.Load(Directory.GetCurrentDirectory());
 
@@ -88,7 +92,38 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 });
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Use the access token returned by admin login or refresh."
+        };
+        return Task.CompletedTask;
+    });
+
+    options.AddOperationTransformer((operation, context, _) =>
+    {
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (metadata.OfType<IAuthorizeData>().Any() &&
+            !metadata.OfType<IAllowAnonymous>().Any())
+        {
+            operation.Security ??= [];
+            operation.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", context.Document)] = []
+            });
+        }
+
+        return Task.CompletedTask;
+    });
+});
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
@@ -156,6 +191,24 @@ if (app.Environment.IsDevelopment())
 
 app.UseForwardedHeaders();
 app.UseHttpsRedirection();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwaggerUi(options =>
+    {
+        options.Path = "/swagger";
+        options.DocumentTitle = "Lamsat Beauty API";
+        options.PersistAuthorization = false;
+        options.CustomJavaScriptPath = "/js/swagger-auth.js";
+        options.AdditionalSettings["requestInterceptor"] =
+            new JRaw("window.LamsatSwaggerAuth.requestInterceptor");
+        options.AdditionalSettings["responseInterceptor"] =
+            new JRaw("window.LamsatSwaggerAuth.responseInterceptor");
+        options.SwaggerRoutes.Add(
+            new SwaggerUiRoute("Lamsat Beauty API v1", "/openapi/v1.json"));
+    });
+}
+
 app.UseStaticFiles();
 app.UseCors("Frontend");
 app.UseRateLimiter();
