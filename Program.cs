@@ -58,6 +58,12 @@ foreach (var address in knownProxyAddresses)
     trustedProxies.Add(ipAddress);
 }
 
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -191,7 +197,21 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseResponseCompression();
 app.UseForwardedHeaders();
+// Public catalog data changes rarely: let browsers/CDN cache it briefly
+// and serve stale while revalidating. Admin and write paths untouched.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method) &&
+        (context.Request.Path.StartsWithSegments("/api/products") ||
+         context.Request.Path.StartsWithSegments("/api/categories") ||
+         context.Request.Path.StartsWithSegments("/api/settings")))
+    {
+        context.Response.Headers.CacheControl = "public, max-age=60, stale-while-revalidate=300";
+    }
+    await next();
+});
 app.UseHttpsRedirection();
 
 if (app.Environment.IsDevelopment())
