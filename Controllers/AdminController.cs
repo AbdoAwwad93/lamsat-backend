@@ -78,8 +78,12 @@ public class AdminController : ControllerBase
 
     [Authorize]
     [HttpPost("payments/{id:guid}/confirm")]
-    public async Task<IActionResult> ConfirmPayment(Guid id) =>
-        await _admin.ConfirmPaymentAsync(id) ? NoContent() : NotFound();
+    public async Task<IActionResult> ConfirmPayment(Guid id)
+    {
+        var (found, error) = await _admin.ConfirmPaymentAsync(id);
+        if (!found) return NotFound();
+        return error is null ? NoContent() : Conflict(new { message = error });
+    }
 
     [Authorize]
     [HttpGet("custom-requests")]

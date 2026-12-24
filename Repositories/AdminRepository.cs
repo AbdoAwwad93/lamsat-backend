@@ -33,14 +33,35 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
             })
             .ToListAsync();
 
+    public async Task<bool> LockOrderForUpdateAsync(Guid id)
+    {
+        var rows = await db.Database
+            .SqlQuery<int>($"""SELECT 1 AS "Value" FROM "Orders" WHERE "Id" = {id} FOR UPDATE""")
+            .ToListAsync();
+        return rows.Count > 0;
+    }
+
     public Task<Order?> GetOrderWithPaymentsAsync(Guid id) =>
         db.Orders.Include(order => order.Payments).FirstOrDefaultAsync(order => order.Id == id);
 
     public Task<Order?> GetOrderAsync(Guid id) =>
         db.Orders.FirstOrDefaultAsync(order => order.Id == id);
 
+    public Task<Guid?> GetPaymentOrderIdAsync(Guid paymentId) =>
+        db.Payments.Where(payment => payment.Id == paymentId)
+            .Select(payment => (Guid?)payment.OrderId)
+            .SingleOrDefaultAsync();
+
     public Task<Payment?> GetPaymentAsync(Guid id) =>
         db.Payments.FirstOrDefaultAsync(payment => payment.Id == id);
+
+    public async Task<bool> LockCustomRequestForUpdateAsync(Guid id)
+    {
+        var rows = await db.Database
+            .SqlQuery<int>($"""SELECT 1 AS "Value" FROM "CustomRequests" WHERE "Id" = {id} FOR UPDATE""")
+            .ToListAsync();
+        return rows.Count > 0;
+    }
 
     public async Task<object> GetCustomRequestsAsync(CustomRequestStatus? status) =>
         await db.CustomRequests

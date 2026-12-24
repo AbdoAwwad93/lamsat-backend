@@ -6,9 +6,12 @@ public interface IAdminRepository
 {
     Task<bool> HasUsersAsync();
     Task<object> GetOrdersAsync(OrderStatus? status);
+    Task<bool> LockOrderForUpdateAsync(Guid id);
     Task<Order?> GetOrderWithPaymentsAsync(Guid id);
     Task<Order?> GetOrderAsync(Guid id);
+    Task<Guid?> GetPaymentOrderIdAsync(Guid paymentId);
     Task<Payment?> GetPaymentAsync(Guid id);
+    Task<bool> LockCustomRequestForUpdateAsync(Guid id);
     Task<object> GetCustomRequestsAsync(CustomRequestStatus? status);
     Task<CustomRequest?> GetCustomRequestAsync(Guid id);
     Task<bool> OrderExistsForCustomRequestAsync(Guid customRequestId);

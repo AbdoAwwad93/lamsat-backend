@@ -23,129 +23,210 @@ public class AdminService
         [OrderStatus.Cancelled] = Array.Empty<OrderStatus>()
     };
 
-    public async Task<string?> UpdateOrderStatusAsync(Guid id, UpdateOrderStatusRequest request)
+    private static decimal ConfirmedDeposit(Order order) =>
+        order.Payments
+            .Where(payment => payment.Kind == PaymentKind.Deposit &&
+                              payment.Status == PaymentStatus.Confirmed)
+            .Sum(payment => payment.Amount);
+
+    private static decimal OutstandingBalance(Order order) =>
+        order.GrandTotal - order.Payments
+            .Where(payment => payment.Status == PaymentStatus.Confirmed &&
+                              payment.Kind != PaymentKind.Refund)
+            .Sum(payment => payment.Amount);
+
+    private static string? ValidatePayment(
+        Order order, PaymentKind kind, PaymentMethod method, decimal amount)
     {
-        var order = await _unitOfWork.Admin.GetOrderWithPaymentsAsync(id);
-        if (order is null) return "الطلب مش موجود.";
-        if (!AllowedTransitions[order.Status].Contains(request.Status))
-            return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
-
-        if (request.Status == OrderStatus.InProduction)
-        {
-            var confirmedDeposit = order.Payments
-                .Where(payment => payment.Kind == PaymentKind.Deposit &&
-                                  payment.Status == PaymentStatus.Confirmed)
-                .Sum(payment => payment.Amount);
-            if (confirmedDeposit < order.DepositAmount)
-                return "لازم العربون يتأكد الأول قبل بدء التنفيذ.";
-            order.DepositConfirmedAt ??= DateTime.UtcNow;
-        }
-
-        if (request.Status == OrderStatus.Cancelled)
-        {
-            if (string.IsNullOrWhiteSpace(request.CancellationReason))
-                return "سبب الإلغاء مطلوب.";
-            order.CancellationReason = request.CancellationReason;
-            order.CancelledAt = DateTime.UtcNow;
-        }
-        if (request.Status == OrderStatus.Delivered) order.DeliveredAt = DateTime.UtcNow;
-
-        order.Status = request.Status;
-        order.UpdatedAt = DateTime.UtcNow;
-        await _unitOfWork.Admin.SaveChangesAsync();
-        return null;
-    }
-
-    public async Task<string?> RecordPaymentAsync(Guid orderId, RecordPaymentRequest request)
-    {
-        var order = await _unitOfWork.Admin.GetOrderAsync(orderId);
-        if (order is null) return "الطلب مش موجود.";
-        if (request.Kind == PaymentKind.Deposit && request.Method == PaymentMethod.CashOnDelivery)
-            return "العربون ما ينفعش يكون كاش عند الاستلام.";
-        if (request.Kind == PaymentKind.Refund)
+        if (order.Status == OrderStatus.Cancelled)
+            return "لا يمكن تسجيل دفعة لطلب ملغي.";
+        if (amount < 0.01m || amount > 1_000_000m)
+            return "مبلغ الدفعة غير صحيح.";
+        if (!Enum.IsDefined(typeof(PaymentMethod), method))
+            return "طريقة الدفع غير صحيحة.";
+        if (kind == PaymentKind.Refund)
             return "الاسترداد لسه مش مدعوم في النسخة دي.";
 
-        _unitOfWork.Admin.AddPayment(new Payment
+        var confirmedDeposit = ConfirmedDeposit(order);
+        if (kind == PaymentKind.Deposit)
         {
-            OrderId = orderId,
-            Kind = request.Kind,
-            Method = request.Method,
-            Amount = request.Amount,
-            Reference = request.Reference,
-            AdminNotes = request.AdminNotes,
-            Status = request.ConfirmNow ? PaymentStatus.Confirmed : PaymentStatus.Pending,
-            ConfirmedAt = request.ConfirmNow ? DateTime.UtcNow : null
-        });
-        order.UpdatedAt = DateTime.UtcNow;
-        await _unitOfWork.Admin.SaveChangesAsync();
-        return null;
+            if (method == PaymentMethod.CashOnDelivery)
+                return "العربون ما ينفعش يكون كاش عند الاستلام.";
+            var remainingDeposit = order.DepositAmount - confirmedDeposit;
+            if (remainingDeposit <= 0)
+                return "العربون اتأكد بالكامل بالفعل.";
+            if (amount > remainingDeposit)
+                return "مبلغ الدفعة أكبر من العربون المتبقي.";
+            return null;
+        }
+
+        if (kind == PaymentKind.Balance)
+        {
+            if (confirmedDeposit < order.DepositAmount)
+                return "لازم العربون يتأكد بالكامل قبل تسجيل باقي المبلغ.";
+            var outstanding = OutstandingBalance(order);
+            if (outstanding <= 0)
+                return "تم سداد الطلب بالكامل.";
+            if (amount > outstanding)
+                return "مبلغ الدفعة أكبر من المبلغ المتبقي.";
+            return null;
+        }
+
+        return "نوع الدفعة غير صحيح.";
     }
 
-    public async Task<bool> ConfirmPaymentAsync(Guid paymentId)
-    {
-        var payment = await _unitOfWork.Admin.GetPaymentAsync(paymentId);
-        if (payment is null) return false;
-        payment.Status = PaymentStatus.Confirmed;
-        payment.ConfirmedAt = DateTime.UtcNow;
-        await _unitOfWork.Admin.SaveChangesAsync();
-        return true;
-    }
+    public Task<string?> UpdateOrderStatusAsync(Guid id, UpdateOrderStatusRequest request) =>
+        _unitOfWork.ExecuteInTransactionAsync<string?>(async () =>
+        {
+            if (!await _unitOfWork.Admin.LockOrderForUpdateAsync(id))
+                return "الطلب مش موجود.";
+            var order = await _unitOfWork.Admin.GetOrderWithPaymentsAsync(id);
+            if (order is null) return "الطلب مش موجود.";
+            if (!AllowedTransitions[order.Status].Contains(request.Status))
+                return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
+
+            if (request.Status == OrderStatus.InProduction)
+            {
+                var confirmedDeposit = ConfirmedDeposit(order);
+                if (confirmedDeposit < order.DepositAmount)
+                    return "لازم العربون يتأكد الأول قبل بدء التنفيذ.";
+                order.DepositConfirmedAt ??= DateTime.UtcNow;
+            }
+
+            if (request.Status == OrderStatus.Cancelled)
+            {
+                if (string.IsNullOrWhiteSpace(request.CancellationReason))
+                    return "سبب الإلغاء مطلوب.";
+                order.CancellationReason = request.CancellationReason;
+                order.CancelledAt = DateTime.UtcNow;
+            }
+            if (request.Status == OrderStatus.Delivered)
+            {
+                if (OutstandingBalance(order) > 0)
+                    return "لازم يتأكد سداد باقي المبلغ قبل التسليم.";
+                order.DeliveredAt = DateTime.UtcNow;
+            }
+
+            order.Status = request.Status;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.Admin.SaveChangesAsync();
+            return null;
+        });
+
+    public Task<string?> RecordPaymentAsync(Guid orderId, RecordPaymentRequest request) =>
+        _unitOfWork.ExecuteInTransactionAsync<string?>(async () =>
+        {
+            if (!await _unitOfWork.Admin.LockOrderForUpdateAsync(orderId))
+                return "الطلب مش موجود.";
+            var order = await _unitOfWork.Admin.GetOrderWithPaymentsAsync(orderId);
+            if (order is null) return "الطلب مش موجود.";
+
+            var validationError = ValidatePayment(order, request.Kind, request.Method, request.Amount);
+            if (validationError is not null) return validationError;
+
+            _unitOfWork.Admin.AddPayment(new Payment
+            {
+                OrderId = orderId,
+                Kind = request.Kind,
+                Method = request.Method,
+                Amount = request.Amount,
+                Reference = request.Reference,
+                AdminNotes = request.AdminNotes,
+                Status = request.ConfirmNow ? PaymentStatus.Confirmed : PaymentStatus.Pending,
+                ConfirmedAt = request.ConfirmNow ? DateTime.UtcNow : null
+            });
+            order.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.Admin.SaveChangesAsync();
+            return null;
+        });
+
+    public Task<(bool Found, string? Error)> ConfirmPaymentAsync(Guid paymentId) =>
+        _unitOfWork.ExecuteInTransactionAsync<(bool Found, string? Error)>(async () =>
+        {
+            var orderId = await _unitOfWork.Admin.GetPaymentOrderIdAsync(paymentId);
+            if (orderId is null) return (false, null);
+            if (!await _unitOfWork.Admin.LockOrderForUpdateAsync(orderId.Value))
+                return (false, null);
+
+            var order = await _unitOfWork.Admin.GetOrderWithPaymentsAsync(orderId.Value);
+            var payment = await _unitOfWork.Admin.GetPaymentAsync(paymentId);
+            if (order is null || payment is null) return (false, null);
+            if (payment.Status != PaymentStatus.Pending)
+                return (true, "الدفعة لم تعد معلقة.");
+
+            var validationError = ValidatePayment(order, payment.Kind, payment.Method, payment.Amount);
+            if (validationError is not null) return (true, validationError);
+
+            payment.Status = PaymentStatus.Confirmed;
+            payment.ConfirmedAt = DateTime.UtcNow;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.Admin.SaveChangesAsync();
+            return (true, null);
+        });
 
     public Task<object> GetCustomRequestsAsync(CustomRequestStatus? status) =>
         _unitOfWork.Admin.GetCustomRequestsAsync(status);
 
     public Task<object> GetProductsAsync() => _unitOfWork.Admin.GetProductsAsync();
 
-    public async Task<string?> QuoteCustomRequestAsync(Guid id, QuoteCustomRequestRequest request)
-    {
-        var customRequest = await _unitOfWork.Admin.GetCustomRequestAsync(id);
-        if (customRequest is null) return "طلب التصميم مش موجود.";
-        if (customRequest.Status is CustomRequestStatus.Accepted or CustomRequestStatus.Rejected
-            or CustomRequestStatus.Withdrawn)
-            return "الطلب ده اتقفل خلاص.";
-        if (request.DepositAmount is not null && request.DepositAmount > request.Price)
-            return "العربون ما ينفعش يكون أكبر من السعر.";
-
-        var settings = await _unitOfWork.Admin.GetSettingsAsync() ?? new StoreSettings();
-        customRequest.QuotedPrice = request.Price;
-        customRequest.QuotedDepositAmount = request.DepositAmount ??
-            Math.Round(request.Price * settings.DefaultDepositPercentage / 100m, 2, MidpointRounding.AwayFromZero);
-        customRequest.QuotedProductionTime = request.ProductionTime;
-        customRequest.QuotedAt = DateTime.UtcNow;
-        if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
-        customRequest.Status = CustomRequestStatus.Quoted;
-        customRequest.UpdatedAt = DateTime.UtcNow;
-        await _unitOfWork.Admin.SaveChangesAsync();
-        return null;
-    }
-
-    public async Task<string?> UpdateCustomRequestStatusAsync(
-        Guid id, UpdateCustomRequestStatusRequest request)
-    {
-        var customRequest = await _unitOfWork.Admin.GetCustomRequestAsync(id);
-        if (customRequest is null) return "طلب التصميم مش موجود.";
-        var allowed = customRequest.Status switch
+    public Task<string?> QuoteCustomRequestAsync(Guid id, QuoteCustomRequestRequest request) =>
+        _unitOfWork.ExecuteInTransactionAsync<string?>(async () =>
         {
-            CustomRequestStatus.New => new[]
-                { CustomRequestStatus.Contacted, CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
-            CustomRequestStatus.Contacted => new[]
-                { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
-            CustomRequestStatus.Quoted => new[]
-                { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
-            _ => Array.Empty<CustomRequestStatus>()
-        };
-        if (!allowed.Contains(request.Status))
-            return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
-        customRequest.Status = request.Status;
-        if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
-        customRequest.UpdatedAt = DateTime.UtcNow;
-        await _unitOfWork.Admin.SaveChangesAsync();
-        return null;
-    }
+            if (!await _unitOfWork.Admin.LockCustomRequestForUpdateAsync(id))
+                return "طلب التصميم مش موجود.";
+            var customRequest = await _unitOfWork.Admin.GetCustomRequestAsync(id);
+            if (customRequest is null) return "طلب التصميم مش موجود.";
+            if (customRequest.Status is CustomRequestStatus.Accepted or CustomRequestStatus.Rejected
+                or CustomRequestStatus.Withdrawn)
+                return "الطلب ده اتقفل خلاص.";
+            if (request.DepositAmount is not null && request.DepositAmount > request.Price)
+                return "العربون ما ينفعش يكون أكبر من السعر.";
+
+            var settings = await _unitOfWork.Admin.GetSettingsAsync() ?? new StoreSettings();
+            customRequest.QuotedPrice = request.Price;
+            customRequest.QuotedDepositAmount = request.DepositAmount ??
+                Math.Round(request.Price * settings.DefaultDepositPercentage / 100m, 2, MidpointRounding.AwayFromZero);
+            customRequest.QuotedProductionTime = request.ProductionTime;
+            customRequest.QuotedAt = DateTime.UtcNow;
+            if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
+            customRequest.Status = CustomRequestStatus.Quoted;
+            customRequest.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.Admin.SaveChangesAsync();
+            return null;
+        });
+
+    public Task<string?> UpdateCustomRequestStatusAsync(
+        Guid id, UpdateCustomRequestStatusRequest request) =>
+        _unitOfWork.ExecuteInTransactionAsync<string?>(async () =>
+        {
+            if (!await _unitOfWork.Admin.LockCustomRequestForUpdateAsync(id))
+                return "طلب التصميم مش موجود.";
+            var customRequest = await _unitOfWork.Admin.GetCustomRequestAsync(id);
+            if (customRequest is null) return "طلب التصميم مش موجود.";
+            var allowed = customRequest.Status switch
+            {
+                CustomRequestStatus.New => new[]
+                    { CustomRequestStatus.Contacted, CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+                CustomRequestStatus.Contacted => new[]
+                    { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+                CustomRequestStatus.Quoted => new[]
+                    { CustomRequestStatus.Rejected, CustomRequestStatus.Withdrawn },
+                _ => Array.Empty<CustomRequestStatus>()
+            };
+            if (!allowed.Contains(request.Status))
+                return "الانتقال ده مش مسموح من حالة الطلب الحالية.";
+            customRequest.Status = request.Status;
+            if (request.AdminNotes is not null) customRequest.AdminNotes = request.AdminNotes;
+            customRequest.UpdatedAt = DateTime.UtcNow;
+            await _unitOfWork.Admin.SaveChangesAsync();
+            return null;
+        });
 
     public Task<(string? OrderNumber, string? Error)> ConvertCustomRequestAsync(Guid id) =>
         _unitOfWork.ExecuteInTransactionAsync<(string? OrderNumber, string? Error)>(async () =>
         {
+            if (!await _unitOfWork.Admin.LockCustomRequestForUpdateAsync(id))
+                return ((string?)null, "طلب التصميم مش موجود.");
             var customRequest = await _unitOfWork.Admin.GetCustomRequestWithCustomerAsync(id);
             if (customRequest is null) return ((string?)null, "طلب التصميم مش موجود.");
             if (customRequest.Status != CustomRequestStatus.Quoted || customRequest.QuotedPrice is null)
