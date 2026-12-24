@@ -33,7 +33,7 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         var settings = _settings.Value;
         var escapedKey = string.Join(
             '/', objectKey.Split('/').Select(Uri.EscapeDataString));
-        return $"{settings.Endpoint}/{Uri.EscapeDataString(settings.Bucket)}/{escapedKey}";
+        return $"{settings.Endpoint}/{Uri.EscapeDataString(settings.ProductImagesBucket)}/{escapedKey}";
     }
 
     public async Task UploadAsync(
@@ -42,7 +42,7 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         ValidateObjectKey(objectKey);
         var request = new PutObjectRequest
         {
-            BucketName = _settings.Value.Bucket,
+            BucketName = _settings.Value.ProductImagesBucket,
             Key = objectKey,
             InputStream = content,
             ContentType = contentType
@@ -55,7 +55,7 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         ValidateObjectKey(objectKey);
         var request = new DeleteObjectRequest
         {
-            BucketName = _settings.Value.Bucket,
+            BucketName = _settings.Value.ProductImagesBucket,
             Key = objectKey
         };
         await _client.Value.DeleteObjectAsync(request, cancellationToken);
@@ -72,7 +72,7 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         var region = configuration["AWS_REGION"];
         var accessKeyId = configuration["AWS_ACCESS_KEY_ID"];
         var secretAccessKey = configuration["AWS_SECRET_ACCESS_KEY"];
-        var bucket = configuration["NeonStorage:Bucket"];
+        var productImagesBucket = configuration["NeonStorage:Buckets:ProductImages"];
 
         if (string.IsNullOrWhiteSpace(endpointValue) ||
             !Uri.TryCreate(endpointValue, UriKind.Absolute, out var endpoint) ||
@@ -82,12 +82,12 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
         if (string.IsNullOrWhiteSpace(region) ||
             string.IsNullOrWhiteSpace(accessKeyId) ||
             string.IsNullOrWhiteSpace(secretAccessKey) ||
-            string.IsNullOrWhiteSpace(bucket))
+            string.IsNullOrWhiteSpace(productImagesBucket))
             throw new InvalidOperationException(
-                "Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and NeonStorage:Bucket for Neon storage.");
+                "Set AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and NeonStorage:Buckets:ProductImages for Neon storage.");
 
         return new StorageSettings(
-            endpoint.ToString().TrimEnd('/'), region, accessKeyId, secretAccessKey, bucket);
+            endpoint.ToString().TrimEnd('/'), region, accessKeyId, secretAccessKey, productImagesBucket);
     }
 
     private static void ValidateObjectKey(string objectKey)
@@ -99,5 +99,5 @@ public sealed class NeonObjectStorage : IObjectStorage, IDisposable
     }
 
     private sealed record StorageSettings(
-        string Endpoint, string Region, string AccessKeyId, string SecretAccessKey, string Bucket);
+        string Endpoint, string Region, string AccessKeyId, string SecretAccessKey, string ProductImagesBucket);
 }

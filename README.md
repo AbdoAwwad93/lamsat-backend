@@ -27,7 +27,7 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 
 ## Neon object storage
 
-Product images are uploaded to Neon Object Storage using its S3-compatible endpoint. Set the four `AWS_*` values and `NeonStorage__Bucket` in `.env` from the Neon storage credentials for the production branch; the API does not fall back to local disk. The bucket must be created with `public_read` access because product image URLs are served publicly. Choose this access level when creating the bucket; Neon does not allow changing a bucket's access level later. The API only uploads and deletes objects, so its storage credential should have write access. Storage configuration is validated when an image operation runs, not at application startup.
+The app has three configured bucket names: `NeonStorage__Buckets__ProductImages`, `NeonStorage__Buckets__CustomOrderImages`, and `NeonStorage__Buckets__PaymentReceipts`, plus the four `AWS_*` connection values. Currently only the product-image bucket is wired to uploads and deletes; it must use `public_read` because product image URLs are public. Choose this access level when creating the bucket; Neon does not allow changing a bucket's access level later. Keep the custom-order image and payment-receipt buckets private until those upload and authorized-viewing flows are implemented. The API does not fall back to local disk, and validates the product bucket configuration when an image operation runs rather than at startup.
 
 ## Endpoints so far
 
