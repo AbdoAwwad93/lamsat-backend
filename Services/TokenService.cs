@@ -67,12 +67,30 @@ public class TokenService
         var stored = await _unitOfWork.RefreshTokens.GetWithAdminByHashAsync(hash);
         if (stored is null || stored.AdminUser is null || !stored.AdminUser.IsActive) return null;
 
-        if (stored.UsedAt is not null || stored.RevokedAt is not null)
+        if (stored.RevokedAt is not null)
         {
             var family = await _unitOfWork.RefreshTokens.GetActiveFamilyAsync(stored.FamilyId);
             foreach (var token in family) token.RevokedAt = DateTime.UtcNow;
             await _unitOfWork.RefreshTokens.SaveChangesAsync();
             return null;
+        }
+        if (stored.UsedAt is not null)
+        {
+            // Grace window: parallel admin requests can race a rotation
+            // (the frontend refreshes single-flight, but stragglers on
+            // another server isolate may still present the just-rotated
+            // token). Within two minutes of rotation that is a race, not
+            // theft: issue fresh tokens in the same family instead of
+            // revoking the session. Older reuse still revokes the family.
+            if (stored.UsedAt.Value < DateTime.UtcNow.AddMinutes(-2))
+            {
+                var family = await _unitOfWork.RefreshTokens.GetActiveFamilyAsync(stored.FamilyId);
+                foreach (var token in family) token.RevokedAt = DateTime.UtcNow;
+                await _unitOfWork.RefreshTokens.SaveChangesAsync();
+                return null;
+            }
+            var graceRoles = await _users.GetRolesAsync(stored.AdminUser);
+            return await IssueTokensAsync(stored.AdminUser, graceRoles, stored.FamilyId);
         }
         if (stored.ExpiresAt <= DateTime.UtcNow) return null;
 
