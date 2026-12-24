@@ -9,6 +9,7 @@ using LamsatBeauty.Api.Data;
 using LamsatBeauty.Api.Models;
 using LamsatBeauty.Api.Repositories;
 using LamsatBeauty.Api.Services;
+using LamsatBeauty.Api.Services.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -115,6 +116,7 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AdminUserSeeder>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<MediaService>();
+builder.Services.AddSingleton<IObjectStorage, NeonObjectStorage>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

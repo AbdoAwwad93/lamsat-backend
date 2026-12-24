@@ -121,9 +121,10 @@ public class AdminController : ControllerBase
     [Authorize]
     [HttpPost("products/{id:guid}/images")]
     [RequestSizeLimit(6 * 1024 * 1024)]
-    public async Task<IActionResult> AddProductImage(Guid id, IFormFile file, [FromForm] string? altText)
+    public async Task<IActionResult> AddProductImage(
+        Guid id, IFormFile file, [FromForm] string? altText, CancellationToken cancellationToken)
     {
-        var (image, error) = await _media.AddProductImageAsync(id, file, altText);
+        var (image, error) = await _media.AddProductImageAsync(id, file, altText, cancellationToken);
         return error is null
             ? Ok(new { image!.Id, image.Url, image.AltText, image.SortOrder })
             : BadRequest(new { message = error });
@@ -131,8 +132,8 @@ public class AdminController : ControllerBase
 
     [Authorize]
     [HttpDelete("products/images/{imageId:guid}")]
-    public async Task<IActionResult> DeleteProductImage(Guid imageId) =>
-        await _media.DeleteProductImageAsync(imageId) ? NoContent() : NotFound();
+    public async Task<IActionResult> DeleteProductImage(Guid imageId, CancellationToken cancellationToken) =>
+        await _media.DeleteProductImageAsync(imageId, cancellationToken) ? NoContent() : NotFound();
 
     [Authorize]
     [HttpPost("categories")]
