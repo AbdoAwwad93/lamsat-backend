@@ -92,7 +92,7 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<StoreSettings>(e =>
         {
-            e.HasData(new StoreSettings { Id = StoreSettings.SingletonId });
+            e.HasData(new Models.StoreSettings { Id = Models.StoreSettings.SingletonId });
             e.Property(s => s.DefaultDepositPercentage).HasPrecision(5, 2);
             e.Property(s => s.DefaultDeliveryFee).HasPrecision(10, 2);
         });
