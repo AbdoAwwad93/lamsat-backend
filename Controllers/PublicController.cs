@@ -39,7 +39,7 @@ public class PublicController : ControllerBase
     [HttpPost("orders")]
     public async Task<IActionResult> CreateOrder(CreateOrderRequest request)
     {
-        if (!OrderService.IsValidEgyptianMobile(request.CustomerPhone))
+        if (!_orders.IsValidEgyptianMobile(request.CustomerPhone))
             return BadRequest(new { message = "رقم الموبايل مش صحيح." });
         var order = await _orders.CreateCatalogOrderAsync(request);
         return order is null
@@ -51,7 +51,7 @@ public class PublicController : ControllerBase
     [HttpPost("custom-requests")]
     public async Task<IActionResult> CreateCustomRequest(CreateCustomRequestRequest request)
     {
-        if (!OrderService.IsValidEgyptianMobile(request.CustomerPhone))
+        if (!_orders.IsValidEgyptianMobile(request.CustomerPhone))
             return BadRequest(new { message = "رقم الموبايل مش صحيح." });
         var id = await _orders.CreateCustomRequestAsync(request);
         return Ok(new { id, message = "وصلنا طلبك، هنكلمك على واتساب قريب." });

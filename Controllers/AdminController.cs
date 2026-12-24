@@ -1,7 +1,6 @@
 using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Models;
 using LamsatBeauty.Api.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -13,22 +12,16 @@ namespace LamsatBeauty.Api.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly AdminService _admin;
-    private readonly UserManager<AdminUser> _users;
-    private readonly SignInManager<AdminUser> _signInManager;
-    private readonly TokenService _tokens;
+    private readonly AuthService _auth;
     private readonly MediaService _media;
 
     public AdminController(
         AdminService admin,
-        UserManager<AdminUser> users,
-        SignInManager<AdminUser> signInManager,
-        TokenService tokens,
+        AuthService auth,
         MediaService media)
     {
         _admin = admin;
-        _users = users;
-        _signInManager = signInManager;
-        _tokens = tokens;
+        _auth = auth;
         _media = media;
     }
 
@@ -36,30 +29,20 @@ public class AdminController : ControllerBase
     [HttpPost("auth/login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
-        var user = await _users.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !user.IsActive)
-            return Unauthorized(new { message = "بيانات الدخول غلط." });
-
-        var result = await _signInManager.CheckPasswordSignInAsync(
-            user, request.Password, lockoutOnFailure: true);
-        if (!result.Succeeded)
-            return Unauthorized(new { message = "بيانات الدخول غلط." });
-
-        user.LastLoginAt = DateTime.UtcNow;
-        var updateResult = await _users.UpdateAsync(user);
-        if (!updateResult.Succeeded)
+        var result = await _auth.LoginAsync(request);
+        if (result.UpdateFailed)
             return Problem(statusCode: StatusCodes.Status500InternalServerError,
                 title: "تعذر إكمال تسجيل الدخول.");
 
-        var roles = await _users.GetRolesAsync(user);
-        var tokens = await _tokens.IssueTokensAsync(user, roles, Guid.NewGuid());
-        return Ok(tokens);
+        return result.Tokens is null
+            ? Unauthorized(new { message = "بيانات الدخول غلط." })
+            : Ok(result.Tokens);
     }
 
     [HttpPost("auth/refresh")]
     public async Task<IActionResult> Refresh(RefreshRequest request)
     {
-        var result = await _tokens.RefreshAsync(request.RefreshToken);
+        var result = await _auth.RefreshAsync(request);
         return result is null
             ? Unauthorized(new { message = "الجلسة انتهت، سجل دخول تاني." })
             : Ok(result);
@@ -68,7 +51,7 @@ public class AdminController : ControllerBase
     [HttpPost("auth/logout")]
     public async Task<IActionResult> Logout(RefreshRequest request)
     {
-        await _tokens.LogoutAsync(request.RefreshToken);
+        await _auth.LogoutAsync(request);
         return NoContent();
     }
 

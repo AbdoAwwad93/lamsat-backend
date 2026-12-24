@@ -1,24 +1,23 @@
-using LamsatBeauty.Api.Data;
 using LamsatBeauty.Api.Models;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
+using LamsatBeauty.Api.Repositories;
 
 namespace LamsatBeauty.Api.Services;
 
 public class AdminUserSeeder
 {
-    private readonly AppDbContext _db;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly UserManager<AdminUser> _users;
     private readonly RoleManager<IdentityRole<Guid>> _roles;
     private readonly IConfiguration _config;
 
     public AdminUserSeeder(
-        AppDbContext db,
+        IUnitOfWork unitOfWork,
         UserManager<AdminUser> users,
         RoleManager<IdentityRole<Guid>> roles,
         IConfiguration config)
     {
-        _db = db;
+        _unitOfWork = unitOfWork;
         _users = users;
         _roles = roles;
         _config = config;
@@ -28,7 +27,7 @@ public class AdminUserSeeder
     {
         var email = _config["AdminSeed:Email"];
         var password = _config["AdminSeed:Password"];
-        if (await _users.Users.AnyAsync()) return;
+        if (await _unitOfWork.Admin.HasUsersAsync()) return;
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException(
                 "AdminSeed:Email and AdminSeed:Password are required until an admin account exists.");
@@ -37,26 +36,28 @@ public class AdminUserSeeder
         if (email.Length > 254)
             throw new InvalidOperationException("AdminSeed:Email must not exceed 254 characters.");
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
-        var role = await _roles.FindByNameAsync("Owner");
-        if (role is null)
+        await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
-            var roleResult = await _roles.CreateAsync(new IdentityRole<Guid>("Owner"));
-            EnsureSucceeded(roleResult, "create the Owner role");
-        }
+            var role = await _roles.FindByNameAsync("Owner");
+            if (role is null)
+            {
+                var roleResult = await _roles.CreateAsync(new IdentityRole<Guid>("Owner"));
+                EnsureSucceeded(roleResult, "create the Owner role");
+            }
 
-        var owner = new AdminUser
-        {
-            UserName = email,
-            Email = email,
-            IsActive = true
-        };
-        var createResult = await _users.CreateAsync(owner, password);
-        EnsureSucceeded(createResult, "create the initial Owner");
+            var owner = new AdminUser
+            {
+                UserName = email,
+                Email = email,
+                IsActive = true
+            };
+            var createResult = await _users.CreateAsync(owner, password);
+            EnsureSucceeded(createResult, "create the initial Owner");
 
-        var assignmentResult = await _users.AddToRoleAsync(owner, "Owner");
-        EnsureSucceeded(assignmentResult, "assign the Owner role");
-        await transaction.CommitAsync();
+            var assignmentResult = await _users.AddToRoleAsync(owner, "Owner");
+            EnsureSucceeded(assignmentResult, "assign the Owner role");
+            return true;
+        });
     }
 
     private static void EnsureSucceeded(IdentityResult result, string operation)

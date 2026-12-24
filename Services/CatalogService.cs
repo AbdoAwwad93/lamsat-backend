@@ -1,52 +1,30 @@
-using LamsatBeauty.Api.Data;
 using LamsatBeauty.Api.DTOs;
 using LamsatBeauty.Api.Models;
-using Microsoft.EntityFrameworkCore;
+using LamsatBeauty.Api.Repositories;
 
 namespace LamsatBeauty.Api.Services;
 
 public class CatalogService
 {
-    private readonly AppDbContext _db;
-    public CatalogService(AppDbContext db) => _db = db;
+    private readonly IUnitOfWork _unitOfWork;
+    public CatalogService(IUnitOfWork unitOfWork) => _unitOfWork = unitOfWork;
 
     public async Task<List<CategoryDto>> GetCategoriesAsync() =>
-        await _db.Categories
-            .Where(c => c.IsActive)
-            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+        (await _unitOfWork.Catalog.GetActiveCategoriesAsync())
             .Select(c => new CategoryDto(c.Id, c.Name, c.Slug, c.SortOrder))
-            .ToListAsync();
+            .ToList();
 
     public async Task<List<ProductDto>> GetProductsAsync(string? categorySlug, string? search)
     {
         var settings = await GetSettingsEntityAsync();
-        var query = _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Images)
-            .Where(p => p.Status == DesignStatus.Available);
-
-        if (!string.IsNullOrWhiteSpace(categorySlug))
-            query = query.Where(p => p.Category!.Slug == categorySlug);
-        if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => p.Name.Contains(search) ||
-                                     (p.Description != null && p.Description.Contains(search)));
-
-        var products = await query
-            .OrderByDescending(p => p.IsFeatured)
-            .ThenBy(p => p.SortOrder)
-            .ThenByDescending(p => p.CreatedAt)
-            .ToListAsync();
-
+        var products = await _unitOfWork.Catalog.GetAvailableProductsAsync(categorySlug, search);
         return products.Select(p => ToDto(p, settings)).ToList();
     }
 
     public async Task<ProductDto?> GetProductAsync(string slug)
     {
         var settings = await GetSettingsEntityAsync();
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Images)
-            .FirstOrDefaultAsync(p => p.Slug == slug && p.Status == DesignStatus.Available);
+        var product = await _unitOfWork.Catalog.GetAvailableProductBySlugAsync(slug);
         return product is null ? null : ToDto(product, settings);
     }
 
@@ -59,7 +37,7 @@ public class CatalogService
 
     // Seeded single row; reads never create settings.
     public async Task<StoreSettings> GetSettingsEntityAsync() =>
-        await _db.StoreSettings.AsNoTracking().FirstOrDefaultAsync() ?? new StoreSettings();
+        await _unitOfWork.Catalog.GetSettingsAsync() ?? new StoreSettings();
 
     public static decimal DepositFor(Product product, StoreSettings settings) =>
         product.DepositAmount ?? Math.Round(product.Price * settings.DefaultDepositPercentage / 100m, 2, MidpointRounding.AwayFromZero);

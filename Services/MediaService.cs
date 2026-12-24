@@ -1,6 +1,5 @@
-using LamsatBeauty.Api.Data;
 using LamsatBeauty.Api.Models;
-using Microsoft.EntityFrameworkCore;
+using LamsatBeauty.Api.Repositories;
 
 namespace LamsatBeauty.Api.Services;
 
@@ -8,15 +7,15 @@ namespace LamsatBeauty.Api.Services;
 // for Cloudinary/R2 later without touching controllers.
 public class MediaService
 {
-    private readonly AppDbContext _db;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IWebHostEnvironment _env;
     private readonly IConfiguration _config;
     private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
     private const long MaxBytes = 5 * 1024 * 1024;
 
-    public MediaService(AppDbContext db, IWebHostEnvironment env, IConfiguration config)
+    public MediaService(IUnitOfWork unitOfWork, IWebHostEnvironment env, IConfiguration config)
     {
-        _db = db;
+        _unitOfWork = unitOfWork;
         _env = env;
         _config = config;
     }
@@ -24,29 +23,29 @@ public class MediaService
     public async Task<(ProductImage? Image, string? Error)> AddProductImageAsync(
         Guid productId, IFormFile file, string? altText)
     {
-        var product = await _db.Products.FindAsync(productId);
+        var product = await _unitOfWork.Media.GetProductAsync(productId);
         if (product is null) return (null, "المنتج مش موجود.");
         var (url, publicId, error) = await SaveAsync(file, "products");
         if (error is not null) return (null, error);
 
-        var sortOrder = await _db.ProductImages.CountAsync(i => i.ProductId == productId);
+        var sortOrder = await _unitOfWork.Media.GetProductImageCountAsync(productId);
         var image = new ProductImage
         {
             ProductId = productId, Url = url!, PublicId = publicId,
             AltText = altText, SortOrder = sortOrder
         };
-        _db.ProductImages.Add(image);
-        await _db.SaveChangesAsync();
+        _unitOfWork.Media.AddProductImage(image);
+        await _unitOfWork.Media.SaveChangesAsync();
         return (image, null);
     }
 
     public async Task<bool> DeleteProductImageAsync(Guid imageId)
     {
-        var image = await _db.ProductImages.FindAsync(imageId);
+        var image = await _unitOfWork.Media.GetProductImageAsync(imageId);
         if (image is null) return false;
         DeleteFile(image.PublicId);
-        _db.ProductImages.Remove(image);
-        await _db.SaveChangesAsync();
+        _unitOfWork.Media.RemoveProductImage(image);
+        await _unitOfWork.Media.SaveChangesAsync();
         return true;
     }
 
