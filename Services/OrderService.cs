@@ -72,15 +72,13 @@ public class OrderService
         string name, string phone, string? city, string? address)
     {
         var normalized = NormalizePhone(phone);
-        var matches = await _unitOfWork.Orders.FindCustomersByPhoneAsync(normalized);
-        var customer = matches.Count == 1 ? matches[0] : null;
-        if (customer is null)
+        return await _unitOfWork.Orders.GetOrCreateCustomerAsync(new Customer
         {
-            customer = new Customer { Name = name.Trim(), Phone = normalized, City = city, Address = address };
-            _unitOfWork.Orders.AddCustomer(customer);
-            await _unitOfWork.Orders.SaveChangesAsync();
-        }
-        return customer;
+            Name = name.Trim(),
+            Phone = normalized,
+            City = city,
+            Address = address
+        });
     }
 
     public bool IsValidEgyptianMobile(string phone)

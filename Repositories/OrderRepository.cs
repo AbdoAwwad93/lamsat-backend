@@ -10,12 +10,25 @@ public sealed class OrderRepository(AppDbContext db) : IOrderRepository
         db.Products.FirstOrDefaultAsync(product =>
             product.Id == productId && product.Status == DesignStatus.Available);
 
-    public Task<List<Customer>> FindCustomersByPhoneAsync(string normalizedPhone) =>
-        db.Customers.Where(customer => customer.Phone == normalizedPhone)
-            .Take(2)
+    public async Task<Customer> GetOrCreateCustomerAsync(Customer customer)
+    {
+        var insertedIds = await db.Database
+            .SqlQuery<Guid>($"""
+                INSERT INTO "Customers"
+                    ("Id", "Name", "Phone", "City", "Address", "AdminNotes", "CreatedAt", "UpdatedAt")
+                VALUES
+                    ({customer.Id}, {customer.Name}, {customer.Phone}, {customer.City}, {customer.Address},
+                     {customer.AdminNotes}, {customer.CreatedAt}, {customer.UpdatedAt})
+                ON CONFLICT ("Phone") DO NOTHING
+                RETURNING "Id" AS "Value"
+                """)
             .ToListAsync();
 
-    public void AddCustomer(Customer customer) => db.Customers.Add(customer);
+        var customerId = insertedIds.SingleOrDefault();
+        return customerId == Guid.Empty
+            ? await db.Customers.SingleAsync(existing => existing.Phone == customer.Phone)
+            : await db.Customers.SingleAsync(existing => existing.Id == customerId);
+    }
 
     public void AddOrder(Order order) => db.Orders.Add(order);
 

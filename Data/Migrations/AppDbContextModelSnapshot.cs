@@ -131,7 +131,10 @@ namespace LamsatBeauty.Api.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_SlugCanonical", "\"Slug\" <> '' AND \"Slug\" = lower(\"Slug\")");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.CustomRequest", b =>
@@ -211,7 +214,12 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasIndex("Status", "CreatedAt");
 
-                    b.ToTable("CustomRequests");
+                    b.ToTable("CustomRequests", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomRequests_QuoteAmounts", "(\"QuotedPrice\" IS NULL OR \"QuotedPrice\" BETWEEN 0.01 AND 1000000) AND (\"QuotedDepositAmount\" IS NULL OR (\"QuotedPrice\" IS NOT NULL AND (\"QuotedDepositAmount\" BETWEEN 0 AND 1000000 AND \"QuotedDepositAmount\" <= \"QuotedPrice\")))");
+
+                            t.HasCheckConstraint("CK_CustomRequests_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Customer", b =>
@@ -247,9 +255,13 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Phone");
+                    b.HasIndex("Phone")
+                        .IsUnique();
 
-                    b.ToTable("Customers");
+                    b.ToTable("Customers", t =>
+                        {
+                            t.HasCheckConstraint("CK_Customers_PhoneFormat", "\"Phone\" ~ '^01[0125][0-9]{8}$'");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Order", b =>
@@ -340,7 +352,14 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasIndex("Status", "CreatedAt");
 
-                    b.ToTable("Orders");
+                    b.ToTable("Orders", t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_Amounts", "\"TotalPrice\" BETWEEN 0 AND 1000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
+
+                            t.HasCheckConstraint("CK_Orders_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("CK_Orders_Type", "\"Type\" IN (1, 2)");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.OrderNumberCounter", b =>
@@ -356,7 +375,10 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasKey("Year");
 
-                    b.ToTable("OrderNumberCounters");
+                    b.ToTable("OrderNumberCounters", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderNumberCounters_Values", "\"Year\" BETWEEN 1 AND 9999 AND \"LastNumber\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Payment", b =>
@@ -403,7 +425,16 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasIndex("OrderId", "CreatedAt");
 
-                    b.ToTable("Payments");
+                    b.ToTable("Payments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Payments_Amount", "\"Amount\" BETWEEN 0.01 AND 1000000");
+
+                            t.HasCheckConstraint("CK_Payments_Kind", "\"Kind\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_Payments_Method", "\"Method\" IN (1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("CK_Payments_Status", "\"Status\" IN (1, 2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Product", b =>
@@ -473,7 +504,16 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasIndex("Status", "CreatedAt");
 
-                    b.ToTable("Products");
+                    b.ToTable("Products", t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_DepositRange", "\"DepositAmount\" IS NULL OR (\"DepositAmount\" >= 0 AND \"DepositAmount\" <= \"Price\")");
+
+                            t.HasCheckConstraint("CK_Products_PriceRange", "\"Price\" >= 0 AND \"Price\" <= 1000000");
+
+                            t.HasCheckConstraint("CK_Products_SlugCanonical", "\"Slug\" <> '' AND \"Slug\" = lower(\"Slug\")");
+
+                            t.HasCheckConstraint("CK_Products_Status", "\"Status\" IN (1, 2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.ProductImage", b =>
@@ -531,7 +571,8 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime?>("UsedAt")
                         .HasColumnType("timestamp with time zone");
@@ -543,7 +584,12 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasIndex("AdminUserId", "FamilyId");
 
-                    b.ToTable("RefreshTokens");
+                    b.HasIndex("FamilyId", "RevokedAt");
+
+                    b.ToTable("RefreshTokens", t =>
+                        {
+                            t.HasCheckConstraint("CK_RefreshTokens_Expiry", "\"ExpiresAt\" > \"CreatedAt\"");
+                        });
                 });
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.StoreSettings", b =>
@@ -583,7 +629,14 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("StoreSettings");
+                    b.ToTable("StoreSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_StoreSettings_DeliveryFee", "\"DefaultDeliveryFee\" BETWEEN 0 AND 100000");
+
+                            t.HasCheckConstraint("CK_StoreSettings_DepositPercentage", "\"DefaultDepositPercentage\" BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("CK_StoreSettings_SingletonId", "\"Id\" = '11111111-1111-1111-1111-111111111111'");
+                        });
 
                     b.HasData(
                         new

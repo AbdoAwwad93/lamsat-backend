@@ -26,6 +26,8 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<Category>(e =>
         {
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_Categories_SlugCanonical", "\"Slug\" <> '' AND \"Slug\" = lower(\"Slug\")"));
             e.HasIndex(c => c.Slug).IsUnique();
             e.Property(c => c.Name).HasMaxLength(150);
             e.Property(c => c.Slug).HasMaxLength(150);
@@ -33,6 +35,17 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<Product>(e =>
         {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Products_SlugCanonical", "\"Slug\" <> '' AND \"Slug\" = lower(\"Slug\")");
+                t.HasCheckConstraint(
+                    "CK_Products_PriceRange", "\"Price\" >= 0 AND \"Price\" <= 1000000");
+                t.HasCheckConstraint(
+                    "CK_Products_DepositRange",
+                    "\"DepositAmount\" IS NULL OR (\"DepositAmount\" >= 0 AND \"DepositAmount\" <= \"Price\")");
+                t.HasCheckConstraint("CK_Products_Status", "\"Status\" IN (1, 2, 3)");
+            });
             e.HasIndex(p => p.Slug).IsUnique();
             e.HasIndex(p => new { p.Status, p.CreatedAt });
             e.Property(p => p.Name).HasMaxLength(200);
@@ -51,13 +64,23 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<Customer>(e =>
         {
-            e.HasIndex(c => c.Phone);
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_Customers_PhoneFormat", "\"Phone\" ~ '^01[0125][0-9]{8}$'"));
+            e.HasIndex(c => c.Phone).IsUnique();
             e.Property(c => c.Name).HasMaxLength(150);
             e.Property(c => c.Phone).HasMaxLength(20);
         });
 
         modelBuilder.Entity<Order>(e =>
         {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Orders_Amounts",
+                    "\"TotalPrice\" BETWEEN 0 AND 1000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
+                t.HasCheckConstraint("CK_Orders_Type", "\"Type\" IN (1, 2)");
+                t.HasCheckConstraint("CK_Orders_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
+            });
             e.HasIndex(o => o.OrderNumber).IsUnique();
             e.HasIndex(o => new { o.Status, o.CreatedAt });
             e.Property(o => o.TotalPrice).HasPrecision(10, 2);
@@ -75,6 +98,15 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<CustomRequest>(e =>
         {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_CustomRequests_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
+                t.HasCheckConstraint(
+                    "CK_CustomRequests_QuoteAmounts",
+                    "(\"QuotedPrice\" IS NULL OR \"QuotedPrice\" BETWEEN 0.01 AND 1000000) AND " +
+                    "(\"QuotedDepositAmount\" IS NULL OR (\"QuotedPrice\" IS NOT NULL AND " +
+                    "(\"QuotedDepositAmount\" BETWEEN 0 AND 1000000 AND \"QuotedDepositAmount\" <= \"QuotedPrice\")))");
+            });
             e.HasIndex(r => new { r.Status, r.CreatedAt });
             e.Property(r => r.QuotedPrice).HasPrecision(10, 2);
             e.Property(r => r.QuotedDepositAmount).HasPrecision(10, 2);
@@ -84,6 +116,13 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<Payment>(e =>
         {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Payments_Amount", "\"Amount\" BETWEEN 0.01 AND 1000000");
+                t.HasCheckConstraint("CK_Payments_Kind", "\"Kind\" IN (1, 2, 3)");
+                t.HasCheckConstraint("CK_Payments_Method", "\"Method\" IN (1, 2, 3, 4)");
+                t.HasCheckConstraint("CK_Payments_Status", "\"Status\" IN (1, 2, 3)");
+            });
             e.HasIndex(p => new { p.OrderId, p.CreatedAt });
             e.Property(p => p.Amount).HasPrecision(10, 2);
             e.HasOne(p => p.Order).WithMany(o => o.Payments)
@@ -95,6 +134,16 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
 
         modelBuilder.Entity<StoreSettings>(e =>
         {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_StoreSettings_SingletonId",
+                    "\"Id\" = '11111111-1111-1111-1111-111111111111'");
+                t.HasCheckConstraint(
+                    "CK_StoreSettings_DepositPercentage", "\"DefaultDepositPercentage\" BETWEEN 0 AND 100");
+                t.HasCheckConstraint(
+                    "CK_StoreSettings_DeliveryFee", "\"DefaultDeliveryFee\" BETWEEN 0 AND 100000");
+            });
             e.HasData(new Models.StoreSettings
             {
                 Id = Models.StoreSettings.SingletonId,
@@ -104,12 +153,22 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
             e.Property(s => s.DefaultDeliveryFee).HasPrecision(10, 2);
         });
 
-        modelBuilder.Entity<OrderNumberCounter>(e => e.HasKey(c => c.Year));
+        modelBuilder.Entity<OrderNumberCounter>(e =>
+        {
+            e.HasKey(counter => counter.Year);
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_OrderNumberCounters_Values",
+                "\"Year\" BETWEEN 1 AND 9999 AND \"LastNumber\" >= 0"));
+        });
 
         modelBuilder.Entity<RefreshToken>(e =>
         {
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_RefreshTokens_Expiry", "\"ExpiresAt\" > \"CreatedAt\""));
+            e.Property(t => t.TokenHash).HasMaxLength(64);
             e.HasIndex(t => t.TokenHash).IsUnique();
             e.HasIndex(t => new { t.AdminUserId, t.FamilyId });
+            e.HasIndex(t => new { t.FamilyId, t.RevokedAt });
             e.HasOne(t => t.AdminUser).WithMany()
                 .HasForeignKey(t => t.AdminUserId).OnDelete(DeleteBehavior.Cascade);
         });
