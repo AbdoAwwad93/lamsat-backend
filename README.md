@@ -27,6 +27,14 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 
 In Swagger UI, call `POST /api/admin/auth/login` to authorize protected endpoints. The UI keeps the access and rotating refresh tokens in memory and refreshes the access token before the next protected request when less than 60 seconds remain. Tokens are not persisted; closing or reloading the page requires logging in again. `POST /api/admin/auth/refresh` remains available for manual use.
 
+## Docker and cloud hosting
+
+Build the Linux container image from the repository root with `docker build -t lamsat-beauty-api:latest .`. The image listens on port `8080`, runs as the non-root user provided by the official .NET runtime image, and exposes `/health` for the host's health check. Push the tagged image to your container registry and configure the cloud host to listen on port `8080`.
+
+Set configuration in the cloud provider's environment/secrets settings, not in the image. Required settings include `ConnectionStrings__Default`, `Jwt__Issuer`, `Jwt__Audience`, `Jwt__Key` (at least 32 bytes), and a non-wildcard `AllowedHosts`. Configure `Cors__AllowedOrigins__0` for the frontend, all four `AWS_*` Neon storage settings, and the three `NeonStorage__Buckets__*` values. Set `AdminSeed__Email` and `AdminSeed__Password` only if an initial owner account still needs to be seeded. The Docker build context excludes `.env` files.
+
+The app expects TLS to terminate at the cloud reverse proxy. Configure `ForwardedHeaders__KnownProxies__0` with the trusted proxy IP supplied by your host; do not trust forwarded headers from arbitrary addresses. Apply EF migrations separately before deploying schema-dependent changes; the container does not update the database on startup.
+
 ## Neon object storage
 
 The app has three configured bucket names: `NeonStorage__Buckets__ProductImages`, `NeonStorage__Buckets__CustomOrderImages`, and `NeonStorage__Buckets__PaymentReceipts`, plus the four `AWS_*` connection values. The product-image bucket must use `public_read` because product image URLs are public. The custom-order image and payment-receipt buckets must remain private; admins retrieve those images through authenticated API routes. Choose each bucket's access level when creating it; Neon does not allow changing it later. The API does not fall back to local disk and validates each bucket's configuration when that bucket is used.
