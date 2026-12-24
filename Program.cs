@@ -1,8 +1,12 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using LamsatBeauty.Api.Data;
+using LamsatBeauty.Api.Models;
 using LamsatBeauty.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +16,53 @@ EnvLoader.Load(Directory.GetCurrentDirectory());
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Missing required configuration: ConnectionStrings:Default.");
+
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtIssuer))
+    throw new InvalidOperationException("Missing required configuration: Jwt:Issuer.");
+if (string.IsNullOrWhiteSpace(jwtAudience))
+    throw new InvalidOperationException("Missing required configuration: Jwt:Audience.");
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException("Missing required configuration: Jwt:Key.");
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+
+var allowedHosts = builder.Configuration["AllowedHosts"];
+var allowedHostPatterns = allowedHosts?.Split(
+    ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    ?? Array.Empty<string>();
+if (!builder.Environment.IsDevelopment() &&
+    (allowedHostPatterns.Length == 0 || allowedHostPatterns.Contains("*", StringComparer.Ordinal)))
+    throw new InvalidOperationException("Set AllowedHosts to the API host name outside Development.");
+
+var knownProxyAddresses = builder.Configuration
+    .GetSection("ForwardedHeaders:KnownProxies")
+    .Get<string[]>() ?? Array.Empty<string>();
+var trustedProxies = new List<IPAddress>();
+foreach (var address in knownProxyAddresses)
+{
+    if (!IPAddress.TryParse(address, out var ipAddress))
+        throw new InvalidOperationException(
+            "ForwardedHeaders:KnownProxies entries must be valid IP addresses.");
+    trustedProxies.Add(ipAddress);
+}
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    foreach (var proxy in trustedProxies)
+        options.KnownProxies.Add(proxy);
+});
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -41,11 +89,28 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddOpenApi();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    options.UseNpgsql(connectionString));
+
+builder.Services.AddIdentityCore<AdminUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireDigit = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager();
 
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<OrderService>();
-builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<AdminUserSeeder>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<MediaService>();
 
@@ -58,10 +123,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+                Encoding.UTF8.GetBytes(jwtKey))
         };
     });
 builder.Services.AddAuthorization();
@@ -78,6 +143,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseCors("Frontend");
@@ -89,7 +155,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 using (var scope = app.Services.CreateScope())
 {
-    await scope.ServiceProvider.GetRequiredService<AuthService>().SeedOwnerAsync();
+    await scope.ServiceProvider.GetRequiredService<AdminUserSeeder>().SeedOwnerAsync();
 }
 
 app.Run();

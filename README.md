@@ -19,11 +19,11 @@ Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 ## Run locally
 
 1. Create a PostgreSQL database.
-2. Copy .env.example to .env next to the project file and put real values (database, Jwt__Key 32+ characters, AdminSeed__Username and AdminSeed__Password for the first Owner). .env is gitignored, never commit it. Real environment variables, when set, win over .env values, so hosting panels can supply the same keys directly.
-3. `dotnet build`
-4. `dotnet ef migrations add InitialCreate`
-5. `dotnet ef database update`
-6. `dotnet run`, then open /openapi/v1.json in Development. On first run, if no admin exists, the Owner account is created from the AdminSeed values in .env; after that the seed is ignored.
+2. Copy .env.example to .env next to the project file and put real values (database, Jwt__Key at least 32 bytes, and AdminSeed__Email/AdminSeed__Password until the first Owner is created). ASP.NET Core Identity enforces a seed password of at least 8 characters with an uppercase letter, a number, and a non-alphanumeric character. Set AllowedHosts to the API hostname in production. If hosted behind a reverse proxy, set ForwardedHeaders__KnownProxies__0 to that trusted proxy's IP; do not trust forwarded headers from arbitrary clients. .env is gitignored, never commit it. Real environment variables, when set, win over .env values, so hosting panels can supply the same keys directly.
+3. `dotnet restore`
+4. `dotnet build`
+5. `dotnet ef database update` to apply the checked-in migrations, including the ASP.NET Core Identity schema.
+6. Run with `ASPNETCORE_ENVIRONMENT=Development`, then open /openapi/v1.json. On first run, if no admin exists, the Owner account is created from the AdminSeed values in .env; after that the seed is ignored. Outside Development, startup requires a non-wildcard AllowedHosts value.
 
 ## Endpoints so far
 

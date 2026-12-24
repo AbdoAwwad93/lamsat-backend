@@ -51,11 +51,11 @@ public record OrderCreatedDto(string OrderNumber, decimal TotalPrice, decimal De
 
 public class LoginRequest
 {
-    [Required] public string Username { get; set; } = string.Empty;
+    [Required, EmailAddress, MaxLength(254)] public string Email { get; set; } = string.Empty;
     [Required] public string Password { get; set; } = string.Empty;
 }
 
-public record LoginDto(string AccessToken, string RefreshToken, string Username, string Role,
+public record LoginDto(string AccessToken, string RefreshToken, string Email, string Role,
     DateTime AccessTokenExpiresAt);
 
 public class RefreshRequest

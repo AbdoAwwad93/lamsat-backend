@@ -1,9 +1,11 @@
 using LamsatBeauty.Api.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace LamsatBeauty.Api.Data;
 
-public class AppDbContext : DbContext
+public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Guid>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -15,12 +17,13 @@ public class AppDbContext : DbContext
     public DbSet<CustomRequest> CustomRequests => Set<CustomRequest>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
-    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<OrderNumberCounter> OrderNumberCounters => Set<OrderNumberCounter>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<Category>(e =>
         {
             e.HasIndex(c => c.Slug).IsUnique();
@@ -113,8 +116,9 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<AdminUser>(e =>
         {
-            e.HasIndex(u => u.Username).IsUnique();
-            e.Property(u => u.Username).HasMaxLength(100);
+            e.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
+            e.Property(u => u.Email).HasMaxLength(254);
+            e.Property(u => u.NormalizedEmail).HasMaxLength(254);
         });
     }
 }
