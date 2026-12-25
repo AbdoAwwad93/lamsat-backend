@@ -66,3 +66,26 @@ Authorization: Bearer {{adminAccessToken}}
 ### Admin: review a private payment receipt
 GET {{baseUrl}}/api/admin/orders/{{orderId}}/payment-receipt
 Authorization: Bearer {{adminAccessToken}}
+
+### Create a multi-item order (one order, combined deposit, invoice in response)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "items": [
+    { "productId": "paste-product-id", "quantity": 2, "color": "blue" },
+    { "productId": "paste-other-product-id", "quantity": 1, "color": "rose" }
+  ],
+  "customerName": "Test Customer",
+  "customerPhone": "01012345678",
+  "city": "Cairo",
+  "address": "Test address"
+}
+
+### Customer: read the payment invoice (token from order creation)
+GET {{baseUrl}}/api/orders/{{orderId}}/invoice
+X-Customer-Upload-Token: <redacted>
+
+### Admin: read the payment invoice
+GET {{baseUrl}}/api/admin/orders/{{orderId}}/invoice
+Authorization: <redacted>

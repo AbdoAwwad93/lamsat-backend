@@ -11,9 +11,10 @@ ASP.NET Core 10 Web API, simple structure: Models, Services, Controllers. No Cle
 
 ## Models
 
-Category, Product (design), ProductImage, Customer, Order, CustomRequest, CustomRequestImage, Payment, PaymentReceipt, StoreSettings, AdminUser.
+Category, Product (design), ProductImage, Customer, Order, OrderItem, CustomRequest, CustomRequestImage, Payment, PaymentReceipt, StoreSettings, AdminUser.
 
 Order flow: PendingConfirmation, AwaitingDeposit, InProduction, ReadyForDelivery, Delivered, Cancelled.
+An order holds one or more OrderItem lines (product snapshot, color, quantity, unit price, line total, line deposit). `POST /api/orders` accepts the legacy single `productId` shape or an `items` array of `{ productId, quantity, color }`; duplicate product and color lines merge. The order deposit is the combined sum of line deposits, and production still waits for that combined deposit to be confirmed. The create response and `GET /api/orders/{id}/invoice` (customer upload token header) or `GET /api/admin/orders/{id}/invoice` (admin JWT) return the payment invoice: lines, items total, delivery fee, grand total, deposit due and paid, and balance remaining.
 Custom request flow: New, Contacted, Quoted, Accepted, Rejected, Withdrawn.
 
 ## Run locally
@@ -43,7 +44,7 @@ Customer upload routes do not require an admin login. Order/custom-request creat
 
 ## Endpoints so far
 
-Public: GET /api/categories, GET /api/products, GET /api/products/{slug}, GET /api/settings, POST /api/orders, POST /api/custom-requests, POST /api/custom-requests/{id}/reference-images, POST /api/payment-receipt.
-Admin: POST /api/admin/auth/login, POST /api/admin/auth/refresh, POST /api/admin/auth/logout, GET /api/admin/orders, GET /api/admin/orders/{orderId}/payment-receipt, PATCH /api/admin/orders/{id}/status, POST /api/admin/orders/{id}/payments, POST /api/admin/payments/{id}/confirm, GET /api/admin/custom-requests, GET /api/admin/custom-requests/{id}/reference-image (legacy), GET /api/admin/custom-requests/{id}/reference-images/{imageId}, PATCH /api/admin/custom-requests/{id}/status, POST /api/admin/custom-requests/{id}/quote, POST /api/admin/custom-requests/{id}/convert, GET/POST /api/admin/products, PUT/DELETE /api/admin/products/{id}, POST /api/admin/products/{id}/images, DELETE /api/admin/products/images/{imageId}, POST /api/admin/categories, PUT/DELETE /api/admin/categories/{id}, GET/PUT /api/admin/settings.
+Public: GET /api/categories, GET /api/products, GET /api/products/{slug}, GET /api/settings, POST /api/orders, GET /api/orders/{id}/invoice, POST /api/custom-requests, POST /api/custom-requests/{id}/reference-images, POST /api/payment-receipt.
+Admin: POST /api/admin/auth/login, POST /api/admin/auth/refresh, POST /api/admin/auth/logout, GET /api/admin/orders, GET /api/admin/orders/{id}/invoice, GET /api/admin/orders/{orderId}/payment-receipt, PATCH /api/admin/orders/{id}/status, POST /api/admin/orders/{id}/payments, POST /api/admin/payments/{id}/confirm, GET /api/admin/custom-requests, GET /api/admin/custom-requests/{id}/reference-image (legacy), GET /api/admin/custom-requests/{id}/reference-images/{imageId}, PATCH /api/admin/custom-requests/{id}/status, POST /api/admin/custom-requests/{id}/quote, POST /api/admin/custom-requests/{id}/convert, GET/POST /api/admin/products, PUT/DELETE /api/admin/products/{id}, POST /api/admin/products/{id}/images, DELETE /api/admin/products/images/{imageId}, POST /api/admin/categories, PUT/DELETE /api/admin/categories/{id}, GET/PUT /api/admin/settings.
 
 Next: first build and migrations, backend hosting and database, wiring the frontend admin dashboard to the admin endpoints, and entering the real products, photos and WhatsApp number.
