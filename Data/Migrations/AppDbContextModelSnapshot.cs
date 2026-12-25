@@ -377,11 +377,68 @@ namespace LamsatBeauty.Api.Migrations
 
                     b.ToTable("Orders", t =>
                         {
-                            t.HasCheckConstraint("CK_Orders_Amounts", "\"TotalPrice\" BETWEEN 0 AND 1000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
+                            t.HasCheckConstraint("CK_Orders_Amounts", "\"TotalPrice\" BETWEEN 0 AND 10000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
 
                             t.HasCheckConstraint("CK_Orders_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
 
                             t.HasCheckConstraint("CK_Orders_Type", "\"Type\" IN (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("LamsatBeauty.Api.Models.OrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DepositAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ProductSlug")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("OrderItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderItems_Amounts", "\"UnitPrice\" BETWEEN 0 AND 1000000 AND \"LineTotal\" BETWEEN 0 AND 10000000 AND \"DepositAmount\" BETWEEN 0 AND \"LineTotal\"");
+
+                            t.HasCheckConstraint("CK_OrderItems_Quantity", "\"Quantity\" BETWEEN 1 AND 20");
                         });
                 });
 
@@ -875,6 +932,24 @@ namespace LamsatBeauty.Api.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("LamsatBeauty.Api.Models.OrderItem", b =>
+                {
+                    b.HasOne("LamsatBeauty.Api.Models.Order", "Order")
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LamsatBeauty.Api.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("LamsatBeauty.Api.Models.Payment", b =>
                 {
                     b.HasOne("LamsatBeauty.Api.Models.Order", "Order")
@@ -1002,6 +1077,8 @@ namespace LamsatBeauty.Api.Migrations
 
             modelBuilder.Entity("LamsatBeauty.Api.Models.Order", b =>
                 {
+                    b.Navigation("Items");
+
                     b.Navigation("PaymentReceipt");
 
                     b.Navigation("Payments");

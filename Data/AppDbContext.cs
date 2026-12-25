@@ -14,6 +14,7 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<CustomRequest> CustomRequests => Set<CustomRequest>();
     public DbSet<CustomRequestImage> CustomRequestImages => Set<CustomRequestImage>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -79,7 +80,7 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
             {
                 t.HasCheckConstraint(
                     "CK_Orders_Amounts",
-                    "\"TotalPrice\" BETWEEN 0 AND 1000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
+                    "\"TotalPrice\" BETWEEN 0 AND 10000000 AND \"DepositAmount\" BETWEEN 0 AND \"TotalPrice\" AND \"DeliveryFee\" BETWEEN 0 AND 100000");
                 t.HasCheckConstraint("CK_Orders_Type", "\"Type\" IN (1, 2)");
                 t.HasCheckConstraint("CK_Orders_Status", "\"Status\" IN (1, 2, 3, 4, 5, 6)");
             });
@@ -99,6 +100,29 @@ public class AppDbContext : IdentityDbContext<AdminUser, IdentityRole<Guid>, Gui
             e.HasOne(o => o.PaymentReceipt).WithOne(receipt => receipt.Order)
                 .HasForeignKey<PaymentReceipt>(receipt => receipt.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderItem>(e =>
+        {
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_OrderItems_Quantity", "\"Quantity\" BETWEEN 1 AND 20");
+                t.HasCheckConstraint(
+                    "CK_OrderItems_Amounts",
+                    "\"UnitPrice\" BETWEEN 0 AND 1000000 AND \"LineTotal\" BETWEEN 0 AND 10000000 AND \"DepositAmount\" BETWEEN 0 AND \"LineTotal\"");
+            });
+            e.HasIndex(i => i.OrderId);
+            e.Property(i => i.ProductName).HasMaxLength(500);
+            e.Property(i => i.ProductSlug).HasMaxLength(200);
+            e.Property(i => i.Color).HasMaxLength(100);
+            e.Property(i => i.UnitPrice).HasPrecision(10, 2);
+            e.Property(i => i.LineTotal).HasPrecision(10, 2);
+            e.Property(i => i.DepositAmount).HasPrecision(10, 2);
+            e.HasOne(i => i.Order).WithMany(o => o.Items)
+                .HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Product).WithMany()
+                .HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<CustomRequest>(e =>
