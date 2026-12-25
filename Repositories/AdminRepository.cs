@@ -13,6 +13,7 @@ public sealed class AdminRepository(AppDbContext db) : IAdminRepository
             .AsNoTracking()
             .AsSplitQuery()
             .Include(order => order.Customer)
+            .Include(order => order.Items)
             .Include(order => order.Payments)
             .Include(order => order.PaymentReceipt)
             .Where(order => status == null || order.Status == status)

@@ -10,6 +10,21 @@ public sealed class OrderRepository(AppDbContext db) : IOrderRepository
         db.Products.FirstOrDefaultAsync(product =>
             product.Id == productId && product.Status == DesignStatus.Available);
 
+    public Task<List<Product>> GetAvailableProductsAsync(List<Guid> productIds) =>
+        db.Products
+            .Where(product => productIds.Contains(product.Id) &&
+                              product.Status == DesignStatus.Available)
+            .ToListAsync();
+
+    public Task<Order?> GetOrderForInvoiceAsync(Guid orderId) =>
+        db.Orders
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(order => order.Customer)
+            .Include(order => order.Items)
+            .Include(order => order.Payments)
+            .FirstOrDefaultAsync(order => order.Id == orderId);
+
     public async Task<Customer> GetOrCreateCustomerAsync(Customer customer)
     {
         var insertedIds = await db.Database

@@ -13,13 +13,16 @@ public class PublicController : ControllerBase
     private readonly CatalogService _catalog;
     private readonly OrderService _orders;
     private readonly ICustomerMediaService _customerMedia;
+    private readonly ICustomerUploadTokenService _uploadTokens;
 
     public PublicController(
-        CatalogService catalog, OrderService orders, ICustomerMediaService customerMedia)
+        CatalogService catalog, OrderService orders, ICustomerMediaService customerMedia,
+        ICustomerUploadTokenService uploadTokens)
     {
         _catalog = catalog;
         _orders = orders;
         _customerMedia = customerMedia;
+        _uploadTokens = uploadTokens;
     }
 
     [HttpGet("categories")]
@@ -45,10 +48,28 @@ public class PublicController : ControllerBase
     {
         if (!_orders.IsValidEgyptianMobile(request.CustomerPhone))
             return BadRequest(new { message = "رقم الموبايل مش صحيح." });
-        var order = await _orders.CreateCatalogOrderAsync(request);
+        var (order, error) = await _orders.CreateCatalogOrderAsync(request);
         return order is null
-            ? BadRequest(new { message = "التصميم ده مش متاح للطلب دلوقتي." })
+            ? BadRequest(new { message = error ?? "التصميم ده مش متاح للطلب دلوقتي." })
             : Ok(order);
+    }
+
+    // Payment invoice for one order. The upload token issued at order
+    // creation is the customer's key; orders are never exposed by id alone.
+    [AllowAnonymous]
+    [HttpGet("orders/{id:guid}/invoice")]
+    public async Task<IActionResult> OrderInvoice(
+        Guid id,
+        [FromHeader(Name = "X-Customer-Upload-Token")] string? uploadToken)
+    {
+        if (!_uploadTokens.TryValidate(
+                uploadToken, CustomerUploadPurpose.OrderPaymentReceipt, out var orderId) ||
+            orderId != id)
+            return Unauthorized(new { message = "رابط الفاتورة مش صحيح أو انتهت صلاحيته." });
+        var invoice = await _orders.GetInvoiceAsync(id);
+        return invoice is null
+            ? NotFound(new { message = "الطلب مش موجود." })
+            : Ok(invoice);
     }
 
     [EnableRateLimiting("public-write")]

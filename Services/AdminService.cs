@@ -38,6 +38,12 @@ public class AdminService
             order.AdminNotes,
             order.CreatedAt,
             order.DepositConfirmedAt,
+            Items = order.Items.OrderBy(item => item.CreatedAt)
+                .Select(item => OrderService.ToItemDto(item)).ToList(),
+            DepositPaid = order.Payments
+                .Where(payment => payment.Kind == PaymentKind.Deposit &&
+                                  payment.Status == PaymentStatus.Confirmed)
+                .Sum(payment => payment.Amount),
             Payments = order.Payments.OrderBy(payment => payment.CreatedAt).Select(payment => new
             {
                 payment.Id,
@@ -326,7 +332,19 @@ public class AdminService
                 DepositAmount = customRequest.QuotedDepositAmount ?? 0,
                 DeliveryFee = settings.DefaultDeliveryFee,
                 DeliveryCity = customRequest.Customer?.City,
-                DeliveryAddress = customRequest.Customer?.Address
+                DeliveryAddress = customRequest.Customer?.Address,
+                Items = new List<OrderItem>
+                {
+                    new()
+                    {
+                        ProductName = $"{customRequest.PieceType}: {customRequest.Description}",
+                        Color = customRequest.Colors.FirstOrDefault(),
+                        Quantity = 1,
+                        UnitPrice = customRequest.QuotedPrice.Value,
+                        LineTotal = customRequest.QuotedPrice.Value,
+                        DepositAmount = customRequest.QuotedDepositAmount ?? 0
+                    }
+                }
             };
             _unitOfWork.Orders.AddOrder(order);
             customRequest.Status = CustomRequestStatus.Accepted;

@@ -10,12 +10,21 @@ namespace LamsatBeauty.Api.Controllers;
 [Route("api/admin/orders")]
 public sealed class AdminOrdersController(
     AdminService admin,
+    OrderService orders,
     ICustomerMediaService customerMedia) : AdminControllerBase
 {
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> Orders([FromQuery] OrderStatus? status) =>
         Ok(await admin.GetOrdersAsync(status));
+
+    [Authorize]
+    [HttpGet("{id:guid}/invoice")]
+    public async Task<IActionResult> Invoice(Guid id)
+    {
+        var invoice = await orders.GetInvoiceAsync(id);
+        return invoice is null ? NotFound() : Ok(invoice);
+    }
 
     [Authorize]
     [HttpGet("{orderId:guid}/payment-receipt")]

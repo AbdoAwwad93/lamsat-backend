@@ -19,9 +19,19 @@ public record SettingsDto(
     string? DeliveryText, string? DepositPolicyText,
     decimal DefaultDepositPercentage, decimal DefaultDeliveryFee);
 
-public class CreateOrderRequest
+public class CreateOrderItemRequest
 {
     [Required] public Guid ProductId { get; set; }
+    [Range(1, 20)] public int Quantity { get; set; } = 1;
+    [MaxLength(100)] public string? Color { get; set; }
+}
+
+public class CreateOrderRequest
+{
+    // Legacy single-product shape. Either ProductId or a non-empty Items
+    // array is required; when both are sent, Items wins.
+    public Guid? ProductId { get; set; }
+    [MaxLength(20)] public List<CreateOrderItemRequest>? Items { get; set; }
     [Required, MaxLength(150)] public string CustomerName { get; set; } = string.Empty;
     [Required, MaxLength(20)] public string CustomerPhone { get; set; } = string.Empty;
     [MaxLength(100)] public string? City { get; set; }
@@ -46,9 +56,27 @@ public class CreateCustomRequestRequest
     [MaxLength(1000)] public string? Notes { get; set; }
 }
 
-public record OrderCreatedDto(string OrderNumber, decimal TotalPrice, decimal DepositAmount,
+public record OrderItemDto(
+    Guid? ProductId, string? ProductSlug, string ProductName, string? Color,
+    int Quantity, decimal UnitPrice, decimal LineTotal, decimal DepositAmount);
+
+public record InvoiceCustomerDto(string Name, string Phone, string? City, string? Address);
+
+public record PaymentInstructionsDto(
+    string WhatsappNumber, string? DepositPolicyText, string? DeliveryText,
+    List<string> DepositMethods, List<string> BalanceMethods);
+
+public record OrderInvoiceDto(
+    Guid OrderId, string InvoiceNumber, string OrderNumber, DateTime IssuedAt,
+    OrderType Type, OrderStatus Status, InvoiceCustomerDto Customer,
+    List<OrderItemDto> Items, decimal ItemsTotal, decimal DeliveryFee,
+    decimal GrandTotal, decimal DepositDue, decimal DepositPaid,
+    decimal BalanceAfterDeposit, decimal AmountPaid, decimal BalanceRemaining,
+    PaymentInstructionsDto PaymentInstructions);
+
+public record OrderCreatedDto(Guid Id, string OrderNumber, decimal TotalPrice, decimal DepositAmount,
     decimal DeliveryFee, decimal GrandTotal, decimal BalanceAfterDeposit, OrderStatus Status,
-    string UploadToken);
+    string UploadToken, List<OrderItemDto> Items, OrderInvoiceDto Invoice);
 
 public record CustomRequestCreatedDto(Guid Id, string UploadToken);
 
